@@ -1,0 +1,43 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        INSTALL_PROVIDERS: ${INSTALL_PROVIDERS:-false}
+    container_name: alpha-a-backend
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8000
+      APP_DATA_DIR: /app/data
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-}
+      APP_ACCESS_TOKEN: ${APP_ACCESS_TOKEN:-}
+      APP_ENABLE_POLLER: ${APP_ENABLE_POLLER:-true}
+      APP_ENABLE_SCHEDULER: ${APP_ENABLE_SCHEDULER:-true}
+      APP_PROVIDER_COOLDOWN_SECONDS: ${APP_PROVIDER_COOLDOWN_SECONDS:-60}
+      APP_INTRADAY_QUOTE_INTERVAL_SECONDS: ${APP_INTRADAY_QUOTE_INTERVAL_SECONDS:-8}
+      APP_INTRADAY_OVERVIEW_INTERVAL_SECONDS: ${APP_INTRADAY_OVERVIEW_INTERVAL_SECONDS:-15}
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: alpha-a-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"

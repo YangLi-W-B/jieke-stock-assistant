@@ -1,0 +1,169 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from typing import Any, Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from app.api.deps import AppContainer, get_container, verify_access_token
+from app.core.calendar import SHANGHAI_TZ
+from app.core.rules import normalize_ts_code
+from app.domain.models import Capability
+from app.market.stock_news import load_stock_news
+from app.providers.router import ProviderUnavailableError
+
+router = APIRouter(prefix="/api/stocks", tags=["stocks"], dependencies=[Depends(verify_access_token)])
+
+
+@router.get("")
+async def list_stocks(
+    search: str = Query(default=""),
+    industry: str = Query(default=""),
+    board: str = Query(default="ALL"),
+    quick_filter: str = Query(default="ALL"),
+    sort_by: str = Query(default="change_pct"),
+    sort_dir: Literal["asc", "desc"] = Query(default="desc"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=200),
+    limit: Optional[int] = Query(default=None, ge=1, le=200),
+    offset: Optional[int] = Query(default=None, ge=0),
+    force_refresh: bool = Query(default=False),
+    c: AppContainer = Depends(get_container),
+) -> dict[str, Any]:
+    eff_size = limit if limit is not None else page_size
+    return await c.stock_list.query_page(
+        search=search,
+        industry=industry,
+        board=board,
+        quick_filter=quick_filter,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
+        page=page,
+        page_size=eff_size,
+        offset_override=offset,
+        force_refresh=force_refresh,
+    )
+
+
+@router.get("/{ts_code}/detail")
+async def stock_detail(ts_code: str, c: AppContainer = Depends(get_container)) -> dict[str, Any]:
+    try:
+        canon = normalize_ts_code(ts_code)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    stock = await c.warehouse.get_stock(canon)
+    quote = None
+    provider_id = "local"
+    try:
+        q_env = await c.aggregator.refresh_quotes([canon])
+        if q_env.data:
+            quote = q_env.data[0]
+            provider_id = q_env.provider_id
+    except ProviderUnavailableError:
+        pass
+    if stock is None and quote is None:
+        raise HTTPException(status_code=404, detail=f"Stock {canon} not found")
+    return {
+        "ts_code": canon,
+        "stock": stock.model_dump(mode="json") if stock else None,
+        "quote": quote.model_dump(mode="json") if quote else None,
+        "provider_id": provider_id,
+    }
+
+
+@router.get("/{ts_code}/bars")
+async def stock_bars(
+    ts_code: str,
+    period: Literal["daily", "intraday"] = Query(default="daily"),
+    adjust: Literal["qfq", "none"] = Query(default="qfq"),
+    limit: int = Query(default=120, ge=10, le=500),
+    c: AppContainer = Depends(get_container),
+) -> dict[str, Any]:
+    try:
+        canon = normalize_ts_code(ts_code)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if period == "intraday":
+        try:
+            env = await c.router.fetch(
+                Capability.INTRADAY_MINUTE, "fetch_intraday_minutes", canon, cache_key=f"min:{canon}"
+            )
+            return {"ts_code": canon, "period": "intraday", "provider_id": env.provider_id, "points": [p.model_dump() for p in env.data]}
+        except ProviderUnavailableError:
+            return {"ts_code": canon, "period": "intraday", "provider_id": "none", "points": []}
+
+    bars = await c.warehouse.query_daily_bars(canon, adjust=adjust, limit=limit)
+    provider_id = "duckdb"
+    end_dt = c.calendar.completed_session_day(datetime.now(SHANGHAI_TZ))
+    if len(bars) < 5 or bars[-1].trade_date < end_dt:
+        start_dt = end_dt - timedelta(days=365)
+        try:
+            env = await c.router.fetch(
+                Capability.DAILY_BAR, "fetch_daily_bars", canon, start_dt, end_dt, accept=bool,
+            )
+            if env.data:
+                await c.warehouse.upsert_daily_bars(env.data)
+                bars = await c.warehouse.query_daily_bars(canon, adjust=adjust, limit=limit)
+                provider_id = env.provider_id
+        except ProviderUnavailableError:
+            pass
+    return {
+        "ts_code": canon,
+        "period": "daily",
+        "adjust": adjust,
+        "provider_id": provider_id,
+        "bars": [b.model_dump(mode="json") for b in bars],
+    }
+
+
+@router.get("/{ts_code}/financials")
+async def stock_financials(ts_code: str, c: AppContainer = Depends(get_container)) -> dict[str, Any]:
+    try:
+        canon = normalize_ts_code(ts_code)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    report = await c.warehouse.query_latest_financial(canon)
+    provider_id = "duckdb"
+    is_degraded = False
+    if report is None:
+        try:
+            env = await c.router.fetch(
+                Capability.FINANCIAL_SUMMARY, "fetch_financial_report", canon, cache_key=f"fin:{canon}",
+                accept=lambda item: item is not None,
+            )
+            if env.data is not None:
+                await c.warehouse.upsert_financial_report(env.data)
+                report = env.data
+                provider_id = env.provider_id
+                is_degraded = env.is_degraded
+        except ProviderUnavailableError:
+            is_degraded = True
+    return {
+        "ts_code": canon,
+        "provider_id": provider_id,
+        "is_degraded": is_degraded,
+        "report": report.model_dump(mode="json") if report else None,
+    }
+
+
+@router.get("/{ts_code}/news")
+async def stock_news(
+    ts_code: str,
+    type: Optional[str] = Query(default="ALL"),
+    limit: int = Query(default=20, ge=1, le=60),
+    c: AppContainer = Depends(get_container),
+) -> dict[str, Any]:
+    try:
+        canon = normalize_ts_code(ts_code)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    items, provider, degraded = await load_stock_news(
+        c.router, c.warehouse, canon, news_type=(type or "ALL").upper(), limit=limit,
+    )
+    return {
+        "ts_code": canon, "items": [n.model_dump(mode="json") for n in items],
+        "provider_id": provider, "is_degraded": degraded,
+    }

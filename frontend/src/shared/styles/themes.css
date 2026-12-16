@@ -1,0 +1,150 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ========= 3 LOW-GLARE CRAFTED THEMES (Linear Graphite / Warm Charcoal / Paper Light) ========= */
+body[data-theme="graphite"],
+body:not([data-theme]) {
+  --t-bg: #101216;
+  --t-sidebar: #13161c;
+  --t-surface: #171a22;
+  --t-elevated: #1e222c;
+  --t-hover: #262b38;
+  --t-border: rgba(255, 255, 255, 0.075);
+  --t-border-strong: rgba(255, 255, 255, 0.14);
+  --t-inner-light: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  --t-fg: #dcdfe6;
+  --t-fg-strong: #edf0f6;
+  --t-muted: #838b9c;
+  --t-accent: #6c93f4;
+  --t-accent-btn: #3a64cc;
+  --t-accent-fg: #f3f6ff;
+  --t-accent-soft: rgba(108, 147, 244, 0.12);
+  --t-accent-border: rgba(108, 147, 244, 0.28);
+  --t-up: #df5a66;
+  --t-down: #34b588;
+  --t-warn: #d99b43;
+  --t-shadow: 0 2px 8px rgba(0, 0, 0, 0.26);
+}
+
+body[data-theme="charcoal"] {
+  --t-bg: #161513;
+  --t-sidebar: #1b1917;
+  --t-surface: #201e1b;
+  --t-elevated: #282521;
+  --t-hover: #322e29;
+  --t-border: rgba(255, 244, 230, 0.075);
+  --t-border-strong: rgba(255, 244, 230, 0.15);
+  --t-inner-light: inset 0 1px 0 rgba(255, 244, 230, 0.03);
+  --t-fg: #e2ddd4;
+  --t-fg-strong: #f0ebe2;
+  --t-muted: #938b7f;
+  --t-accent: #d49464;
+  --t-accent-btn: #b37345;
+  --t-accent-fg: #fbf8f4;
+  --t-accent-soft: rgba(212, 148, 100, 0.13);
+  --t-accent-border: rgba(212, 148, 100, 0.30);
+  --t-up: #dc6363;
+  --t-down: #48b288;
+  --t-warn: #d9a04e;
+  --t-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+body[data-theme="paper"] {
+  --t-bg: #f4f4f1;
+  --t-sidebar: #fafaf8;
+  --t-surface: #ffffff;
+  --t-elevated: #f2f2ee;
+  --t-hover: #e8e8e2;
+  --t-border: rgba(20, 25, 35, 0.08);
+  --t-border-strong: rgba(20, 25, 35, 0.16);
+  --t-inner-light: none;
+  --t-fg: #272b33;
+  --t-fg-strong: #13161b;
+  --t-muted: #6c7380;
+  --t-accent: #355fb8;
+  --t-accent-btn: #2d53a6;
+  --t-accent-fg: #ffffff;
+  --t-accent-soft: rgba(53, 95, 184, 0.09);
+  --t-accent-border: rgba(53, 95, 184, 0.24);
+  --t-up: #cc414c;
+  --t-down: #1c8c67;
+  --t-warn: #b87c20;
+  --t-shadow: 0 1px 3px rgba(15, 23, 42, 0.045);
+}
+
+body {
+  background: var(--t-bg);
+  color: var(--t-fg);
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--t-accent);
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+@layer utilities {
+  .t-up { color: var(--t-up); }
+  .t-down { color: var(--t-down); }
+  .t-muted { color: var(--t-muted); }
+  .t-strong { color: var(--t-fg-strong); }
+}
+
+.t-card {
+  background: var(--t-surface);
+  border: 1px solid var(--t-border);
+  border-radius: 10px;
+  box-shadow: var(--t-shadow), var(--t-inner-light);
+}
+
+.t-subtle {
+  background: var(--t-elevated);
+  border: 1px solid var(--t-border);
+  border-radius: 8px;
+}
+
+.t-accent-box {
+  background: color-mix(in srgb, var(--t-surface) 93%, var(--t-accent));
+  border: 1px solid var(--t-accent-border);
+  border-radius: 10px;
+}
+
+.t-btn-primary {
+  background: var(--t-accent-btn);
+  color: var(--t-accent-fg);
+  border-radius: 7px;
+  font-weight: 500;
+  transition: filter 0.14s ease;
+}
+.t-btn-primary:hover { filter: brightness(1.08); }
+
+.t-btn-soft {
+  background: var(--t-elevated);
+  border: 1px solid var(--t-border);
+  color: var(--t-fg);
+  border-radius: 7px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.t-btn-soft:hover {
+  background: var(--t-hover);
+  border-color: var(--t-border-strong);
+}
+
+.t-badge-up { background: rgba(223, 90, 102, 0.12); color: var(--t-up); border: 1px solid rgba(223, 90, 102, 0.24); }
+.t-badge-down { background: rgba(52, 181, 136, 0.12); color: var(--t-down); border: 1px solid rgba(52, 181, 136, 0.24); }
+.t-badge-accent { background: var(--t-accent-soft); color: var(--t-accent); border: 1px solid var(--t-accent-border); }
+.t-badge-warn { background: rgba(217, 155, 67, 0.13); color: var(--t-warn); border: 1px solid rgba(217, 155, 67, 0.28); }
+
+.t-hl-b { border-bottom: 1px solid var(--t-border); }
+.t-hl-t { border-top: 1px solid var(--t-border); }
+.t-hl-r { border-right: 1px solid var(--t-border); }
+.t-hl-l { border-left: 1px solid var(--t-border); }
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-thumb { background: var(--t-border-strong); border-radius: 99px; }
