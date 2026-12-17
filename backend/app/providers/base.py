@@ -139,5 +139,16 @@ class BaseDataProvider(ABC):
     async def fetch_stock_news(self, ts_code: str, limit: int = 20) -> list[NewsItem]:
         return [item for item in await self.fetch_news(ts_code, limit) if item.news_type != "NOTICE"]
 
-    async def fetch_stock_announcements(self, ts_code: str, limit: int = 20) -> list[NewsItem]:
-        return [item for item in await self.fetch_news(ts_code, limit) if item.news_type == "NOTICE"]
+    async def fetch_stock_announcements(
+        self,
+        ts_code: str,
+        limit: int = 20,
+        start_date: Optional[date] = None,
+        end_date: Optional[date] = None,
+    ) -> list[NewsItem]:
+        items = [item for item in await self.fetch_news(ts_code, limit) if item.news_type == "NOTICE"]
+        if start_date is not None:
+            items = [item for item in items if item.published_at.date() >= start_date]
+        if end_date is not None:
+            items = [item for item in items if item.published_at.date() <= end_date]
+        return items

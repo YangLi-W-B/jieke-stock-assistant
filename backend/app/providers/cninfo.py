@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from html import unescape
 from re import sub
 from typing import Optional
@@ -65,11 +65,20 @@ class CninfoProvider(BaseDataProvider):
             self._catalog_at = time.monotonic()
             return catalog
 
-    async def fetch_stock_announcements(self, ts_code: str, limit: int = 20) -> list[NewsItem]:
+    async def fetch_stock_announcements(
+        self,
+        ts_code: str,
+        limit: int = 20,
+        start_date: Optional[date] = None,
+        end_date: Optional[date] = None,
+    ) -> list[NewsItem]:
         canon = normalize_ts_code(ts_code)
         symbol, exchange = split_ts_code(canon)
         today = datetime.now(SHANGHAI_TZ).date()
-        start = today - timedelta(days=180)
+        end = end_date if end_date is not None else today
+        start = start_date if start_date is not None else (end - timedelta(days=180))
+        if start > end:
+            start, end = end, start
         client = self._get_http_client()
         org_id = (await self._organizations(client)).get(symbol)
         if not org_id:
@@ -79,7 +88,7 @@ class CninfoProvider(BaseDataProvider):
             data={
                 "stock": f"{symbol},{org_id}", "column": {"SH": "sse", "SZ": "szse", "BJ": "bse"}[exchange],
                 "tabName": "fulltext", "pageSize": str(max(1, min(limit, 30))), "pageNum": "1",
-                "seDate": f"{start.isoformat()}~{today.isoformat()}",
+                "seDate": f"{start.isoformat()}~{end.isoformat()}",
             },
         )
         response.raise_for_status()
@@ -90,6 +99,9 @@ class CninfoProvider(BaseDataProvider):
             try:
                 published = datetime.fromtimestamp(int(row["announcementTime"]) / 1000, tz=SHANGHAI_TZ)
             except (KeyError, ValueError, TypeError, OverflowError, OSError):
+                continue
+            pub_date = published.astimezone(SHANGHAI_TZ).date()
+            if pub_date > end or (start_date is not None and pub_date < start):
                 continue
             title = unescape(sub(r"</?em[^>]*>", "", str(row.get("announcementTitle") or ""))).strip()
             url = str(row.get("adjunctUrl") or "").lstrip("/")
