@@ -736,8 +736,11 @@ def _format_snapshot_analog(
             out.append(f"- **分身概率统计**: {' | '.join(parts)}")
 
     cases = snap.get("cases")
+    if not cases and isinstance(summary, dict):
+        cases = summary.get("cases")
     if isinstance(cases, list) and cases:
         out.append("- **代表性历史分身**:")
+        pref_key = f"return_{preferred_horizon}d" if preferred_horizon in (5, 10, 20) else "return_10d"
         for c in cases[:5]:
             if not isinstance(c, dict):
                 continue
@@ -745,7 +748,9 @@ def _format_snapshot_analog(
             name = c.get("stock_name", "")
             end_d = c.get("end_date", "")
             sim = c.get("similarity", "")
-            ret = c.get("return_10d") if c.get("return_10d") is not None else c.get("return_5d")
+            ret = c.get(pref_key)
+            if ret is None:
+                ret = c.get("return_10d") if c.get("return_10d") is not None else c.get("return_5d")
             ret_str = f"{ret:+.2f}%" if isinstance(ret, (int, float)) else "N/A"
             out.append(f"  - `{code}` {name} ({end_d}) 相似度 {sim}% · 后续收益 {ret_str}")
 

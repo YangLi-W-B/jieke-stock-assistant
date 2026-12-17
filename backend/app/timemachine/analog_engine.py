@@ -409,15 +409,19 @@ class AnalogEngine:
 
         display_len = max(60, window_size + 20)
         bar_start = max(0, query_end_idx + 1 - display_len)
+        def _safe_price(arr: np.ndarray, idx: int, fallback: float = 0.0) -> float:
+            val = float(arr[idx])
+            return round(val, 2) if np.isfinite(val) else fallback
+
         query_bars = [
             AnalogBarPoint(
                 trade_date=query_series.dates[i].isoformat(),
-                open=round(float(query_series.open[i]), 2),
-                high=round(float(query_series.high[i]), 2),
-                low=round(float(query_series.low[i]), 2),
-                close=round(float(query_series.close[i]), 2),
+                open=_safe_price(query_series.open, i),
+                high=_safe_price(query_series.high, i),
+                low=_safe_price(query_series.low, i),
+                close=_safe_price(query_series.close, i),
                 volume=float(query_series.volume[i]) if np.isfinite(query_series.volume[i]) else 0.0,
-                change_pct=round(float(query_series.change_pct[i]), 2),
+                change_pct=_safe_price(query_series.change_pct, i),
             )
             for i in range(bar_start, query_end_idx + 1)
         ]

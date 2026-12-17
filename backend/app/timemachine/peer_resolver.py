@@ -526,14 +526,14 @@ class PeerResolver:
         req_sector: str,
         cache_key: tuple[str, str, str],
     ) -> bool:
-        had_prior_fetch = cache_key in self._fetched_at
+        prior_ts = self._fetched_at.get(cache_key)
         lock = self._locks.setdefault(cache_key, asyncio.Lock())
         async with lock:
             now = time.monotonic()
             last = self._fetched_at.get(cache_key)
             if last is not None and (now - last) < self._ttl_seconds:
-                # If a concurrent caller populated DuckDB while we waited on the lock, re-read local state.
-                return not had_prior_fetch
+                # Re-read local state if a concurrent caller refreshed DuckDB while we waited on the lock.
+                return last != prior_ts
 
             payload: Optional[dict[str, Any]] = None
             try:

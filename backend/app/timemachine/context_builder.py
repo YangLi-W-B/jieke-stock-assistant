@@ -28,7 +28,7 @@ _MAJOR_INDICES: tuple[tuple[str, str], ...] = (
 )
 _ST_PREFIX_RE = re.compile(r"^(?:[*＊]?\s*[Ss]\s*[Tt]\s*)+")
 _DUP_REDACT_PAREN_RE = re.compile(r"【标的】\s*[（(]\s*【标的】\s*[）)]")
-_DUP_REDACT_RE = re.compile(r"(?:【标的】\s*){2,}")
+_DUP_REDACT_RE = re.compile(r"【标的】(?:\s*【标的】)+")
 _BLIND_DATE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?:19|20)\d{2}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日"), "【某日】"),
     (re.compile(r"(?<!\d)(?:19|20)\d{2}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)"), "【某日】"),
