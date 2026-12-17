@@ -207,10 +207,6 @@ async def default_upstream_fetcher(
             )
         else:
             industry = await _fetch_stock_industry_em(canon)
-    elif explicit_sector and scope == "concept":
-        concepts = _filter_concepts([explicit_sector], limit=MAX_CONCEPTS_PER_STOCK)
-    elif explicit_sector and scope == "industry":
-        industry = explicit_sector
 
     board_type = ""
     board_name = ""
@@ -560,7 +556,7 @@ class PeerResolver:
             if not isinstance(payload, dict):
                 return False
 
-            wrote = await self._write_through_payload(canon, req_scope, payload)
+            wrote = await self._write_through_payload(canon, req_scope, req_sector, payload)
             if wrote:
                 self._cache.invalidate()
             return wrote
@@ -569,22 +565,37 @@ class PeerResolver:
         self,
         canon: str,
         req_scope: str,
+        req_sector: str,
         payload: dict[str, Any],
     ) -> bool:
+        explicit_sector = req_sector.strip()
         board_type = str(payload.get("board_type") or "").strip().upper()
-        board_name = str(payload.get("board_name") or payload.get("sector_name") or "").strip()
+        board_name = str(
+            payload.get("board_name") or payload.get("sector_name") or explicit_sector
+        ).strip()
         payload_ind = str(payload.get("industry") or "").strip()
         payload_concepts = _filter_concepts(payload.get("concepts") or [], limit=MAX_CONCEPTS_PER_STOCK)
 
         is_concept = board_type == "CONCEPT" or (not board_type and req_scope == "concept")
-        if is_concept and board_name and board_name not in GENERIC_CONCEPT_BLOCKLIST and board_name not in payload_concepts:
-            payload_concepts = _filter_concepts([board_name, *payload_concepts], limit=MAX_CONCEPTS_PER_STOCK)
 
-        # Merge target + peers by canonical ts_code before checking DuckDB existence
+        # Merge target (only when resolving target's own profile) + peers by canonical ts_code.
+        # When an explicit sector_name is requested, do NOT stamp it onto canon unless canon itself
+        # is returned inside peers.
         merged: dict[str, tuple[str, str, list[str]]] = {}
 
-        if payload_ind or payload_concepts:
-            merged[canon] = ("", payload_ind, list(payload_concepts))
+        if not explicit_sector:
+            if (
+                is_concept
+                and board_name
+                and board_name not in GENERIC_CONCEPT_BLOCKLIST
+                and board_name not in payload_concepts
+            ):
+                payload_concepts = _filter_concepts(
+                    [board_name, *payload_concepts],
+                    limit=MAX_CONCEPTS_PER_STOCK,
+                )
+            if payload_ind or payload_concepts:
+                merged[canon] = ("", payload_ind, list(payload_concepts))
 
         board_concept_tag = (
             [board_name]

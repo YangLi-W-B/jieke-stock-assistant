@@ -389,3 +389,97 @@ async def test_peer_resolver_single_flight_and_self_all_scopes(tmp_path: Path) -
     finally:
         wh.close()
         await sqlite.close()
+
+
+@pytest.mark.asyncio
+async def test_peer_resolver_explicit_sector_name_does_not_mutate_target_stock(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    wh = DuckDBWarehouse(tmp_path / "market.duckdb")
+    wh.init_schema()
+    sqlite = SQLiteStore(tmp_path / "app.db", SecretBox("sec"))
+    await sqlite.init_db()
+    cache = KlineFeatureCache(wh)
+
+    try:
+        days = _make_trading_days(date(2024, 1, 2), 30)
+        target = "600519.SH"
+        semi_peers = ["688981.SH", "002371.SZ", "603986.SH", "688012.SH", "300782.SZ"]
+        cpo_peers = ["300308.SZ", "300502.SZ", "300394.SZ", "002281.SZ", "688498.SH"]
+
+        stocks = [
+            _stock(target, "贵州茅台", industry="白酒", concepts=["高端消费"]),
+            *[_stock(c, f"Semi-{i}") for i, c in enumerate(semi_peers)],
+            *[_stock(c, f"CPO-{i}") for i, c in enumerate(cpo_peers)],
+        ]
+        await _seed_stocks_and_bars(wh, stocks, [target, *semi_peers, *cpo_peers], days)
+
+        # 1) Verify default_upstream_fetcher itself does not stamp explicit sector_name onto target
+        from app.timemachine import peer_resolver as pr_mod
+
+        async def fake_cons(board_type: str, board_name: str) -> list[dict[str, Any]]:
+            if board_type == "INDUSTRY" and board_name == "半导体":
+                return [{"ts_code": c, "name": c, "industry": "半导体"} for c in semi_peers]
+            if board_type == "CONCEPT" and board_name == "CPO概念":
+                return [{"ts_code": c, "name": c, "concepts": ["CPO概念"]} for c in cpo_peers]
+            return []
+
+        monkeypatch.setattr(pr_mod, "_fetch_board_constituents_em", fake_cons)
+
+        def_ind = await pr_mod.default_upstream_fetcher(target, "industry", "半导体")
+        assert def_ind is not None
+        assert def_ind["industry"] == ""
+        assert def_ind["concepts"] == []
+        assert def_ind["board_name"] == "半导体"
+
+        def_con = await pr_mod.default_upstream_fetcher(target, "concept", "CPO概念")
+        assert def_con is not None
+        assert def_con["industry"] == ""
+        assert def_con["concepts"] == []
+        assert def_con["board_name"] == "CPO概念"
+
+        # 2) Verify PeerResolver write-through even if a custom upstream returns industry/concepts
+        async def custom_upstream(ts_code: str, scope: str, sector_name: str) -> Optional[dict[str, Any]]:
+            if scope == "industry":
+                return {
+                    "industry": sector_name,
+                    "concepts": [],
+                    "board_type": "INDUSTRY",
+                    "board_name": sector_name,
+                    "peers": [{"ts_code": c, "name": c, "industry": sector_name} for c in semi_peers],
+                }
+            return {
+                "industry": "",
+                "concepts": [sector_name],
+                "board_type": "CONCEPT",
+                "board_name": sector_name,
+                "peers": [{"ts_code": c, "name": c, "concepts": [sector_name]} for c in cpo_peers],
+            }
+
+        resolver = PeerResolver(wh, sqlite, cache, upstream_fetcher=custom_upstream)
+
+        res_ind = await resolver.resolve(target, "industry", sector_name="半导体")
+        assert res_ind.effective_scope == "industry"
+        assert res_ind.candidate_codes == set(semi_peers)
+
+        res_con = await resolver.resolve(target, "concept", sector_name="CPO概念")
+        assert res_con.effective_scope == "concept"
+        assert res_con.candidate_codes == set(cpo_peers)
+
+        # Target stock's own industry and concepts in DuckDB must remain intact
+        target_row = await wh.get_stock(target)
+        assert target_row is not None
+        assert target_row.industry == "白酒"
+        assert target_row.concepts == ["高端消费"]
+
+        # Peers in the explicit boards were still persisted cleanly
+        semi_row = await wh.get_stock(semi_peers[0])
+        assert semi_row is not None
+        assert semi_row.industry == "半导体"
+        cpo_row = await wh.get_stock(cpo_peers[0])
+        assert cpo_row is not None
+        assert "CPO概念" in cpo_row.concepts
+    finally:
+        wh.close()
+        await sqlite.close()
