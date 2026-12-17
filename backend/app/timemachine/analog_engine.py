@@ -365,6 +365,10 @@ class AnalogEngine:
         self._warehouse = warehouse
         self._cache = cache
 
+    @property
+    def cache(self) -> KlineFeatureCache:
+        return self._cache
+
     async def search(
         self,
         req: AnalogSearchRequest,

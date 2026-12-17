@@ -31,6 +31,7 @@ from app.api import (
     screener,
     stocks,
     sync,
+    timemachine,
     watchlist,
     workflow,
     ws_router,
@@ -57,6 +58,13 @@ from app.scheduler.engine import TradingCalendarScheduler
 from app.scheduler.store import SchedulerStore
 from app.storage.duckdb_store import DuckDBWarehouse
 from app.storage.sqlite import SQLiteStore
+from app.timemachine.analog_engine import AnalogEngine
+from app.timemachine.coach_service import CoachService
+from app.timemachine.context_builder import HistoricalContextBuilder
+from app.timemachine.drill_service import DrillService
+from app.timemachine.feature_cache import KlineFeatureCache
+from app.timemachine.peer_resolver import PeerResolver
+from app.timemachine.store import TimeMachineStore
 from app.workflow.engine import WorkflowEngine
 from app.workflow.store import WorkflowStore
 from app.workflow.templates import PRESET_WORKFLOW_TEMPLATES
@@ -229,6 +237,23 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if cfg.enable_scheduler:
             scheduler_engine.start()
 
+        timemachine_store = TimeMachineStore(sqlite.session_factory)
+        kline_feature_cache = KlineFeatureCache(warehouse)
+        analog_engine = AnalogEngine(warehouse, kline_feature_cache)
+        peer_resolver = PeerResolver(warehouse, sqlite, kline_feature_cache)
+        context_builder = HistoricalContextBuilder(warehouse, router, calendar)
+        drill_service = DrillService(
+            timemachine_store,
+            warehouse,
+            kline_feature_cache,
+            analog_engine,
+            context_builder,
+            router,
+            sqlite,
+            calendar,
+        )
+        coach_service = CoachService(llm_gateway, sqlite, timemachine_store)
+
         app.state.container = AppContainer(
             settings=cfg,
             calendar=calendar,
@@ -259,6 +284,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             workflow_engine=workflow_engine,
             scheduler_store=scheduler_store,
             scheduler=scheduler_engine,
+            timemachine_store=timemachine_store,
+            analog_engine=analog_engine,
+            peer_resolver=peer_resolver,
+            drill_service=drill_service,
+            coach_service=coach_service,
         )
         try:
             yield
@@ -298,6 +328,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(watchlist.router)
     app.include_router(preferences.router)
     app.include_router(sync.router)
+    app.include_router(timemachine.router)
     app.include_router(ws_router.router)
     return app
 

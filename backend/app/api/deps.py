@@ -32,6 +32,11 @@ from app.scheduler.engine import TradingCalendarScheduler
 from app.scheduler.store import SchedulerStore
 from app.storage.duckdb_store import DuckDBWarehouse
 from app.storage.sqlite import SQLiteStore
+from app.timemachine.analog_engine import AnalogEngine
+from app.timemachine.coach_service import CoachService
+from app.timemachine.drill_service import DrillService
+from app.timemachine.peer_resolver import PeerResolver
+from app.timemachine.store import TimeMachineStore
 from app.workflow.engine import WorkflowEngine
 from app.workflow.store import WorkflowStore
 from app.ws.hub import WebSocketHub
@@ -68,6 +73,11 @@ class AppContainer:
     workflow_engine: WorkflowEngine
     scheduler_store: SchedulerStore
     scheduler: TradingCalendarScheduler
+    timemachine_store: TimeMachineStore
+    analog_engine: AnalogEngine
+    peer_resolver: PeerResolver
+    drill_service: DrillService
+    coach_service: CoachService
 
 
 def get_container(request: Request) -> AppContainer:
