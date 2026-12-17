@@ -277,9 +277,10 @@ class SQLiteStore:
         return self._session_factory
 
     async def init_db(self) -> None:
-        # Ensure quant, workflow & scheduler ORM tables are registered with Base.metadata
+        # Ensure quant, workflow, scheduler & timemachine ORM tables are registered with Base.metadata
         import app.quant.store  # noqa: F401
         import app.scheduler.store  # noqa: F401
+        import app.timemachine.store  # noqa: F401
         import app.workflow.store  # noqa: F401
 
         async with self._engine.begin() as conn:
