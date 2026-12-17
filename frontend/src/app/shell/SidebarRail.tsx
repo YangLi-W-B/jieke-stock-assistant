@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   Filter,
   GitBranch,
+  History,
   LayoutDashboard,
   List,
   MessageSquare,
@@ -39,6 +40,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
     items: [
       { path: "/screener", label: "策略选股", icon: Filter },
       { path: "/backtest", label: "回测中心", icon: RotateCcw },
+      { path: "/timemachine", label: "K 线时光机", icon: History },
     ],
   },
   {

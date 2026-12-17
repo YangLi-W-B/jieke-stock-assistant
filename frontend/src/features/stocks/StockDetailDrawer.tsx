@@ -62,7 +62,11 @@ const RESEARCH_TABS: Array<{ id: StockResearchTab; label: string }> = [
   { id: "ai", label: "AI 研报" },
 ];
 
-export const StockDetailDrawer: React.FC = () => {
+interface StockDetailDrawerProps {
+  onNavigate?: (path: string) => void;
+}
+
+export const StockDetailDrawer: React.FC<StockDetailDrawerProps> = ({ onNavigate }) => {
   const open = useUiStore((s) => s.stockDrawerOpen);
   const tsCode = useUiStore((s) => s.activeStockCode);
   const subTab = useUiStore((s) => s.stockSubTab);
@@ -388,6 +392,15 @@ export const StockDetailDrawer: React.FC = () => {
             bars={dailyBarsQuery.data?.bars ?? []}
             intradayPoints={intradayBarsQuery.data?.points ?? []}
             loading={period === "daily" ? dailyBarsQuery.isLoading : intradayBarsQuery.isLoading}
+            onOpenTimeMachine={() => {
+              const targetUrl = `/timemachine?tab=analog&code=${encodeURIComponent(tsCode)}`;
+              closeDrawer();
+              if (onNavigate) {
+                onNavigate(targetUrl);
+              } else {
+                window.location.assign(targetUrl);
+              }
+            }}
           />
 
           {/* 5 Deep Research Tabs */}

@@ -39,6 +39,7 @@ export const CommandPalette: React.FC = () => {
     { label: "前往 · 龙虎榜", action: () => navigate("/lhb") },
     { label: "前往 · 策略选股", action: () => navigate("/screener") },
     { label: "前往 · 回测中心", action: () => navigate("/backtest") },
+    { label: "前往 · K 线时光机（历史分身与盲测复盘）", action: () => navigate("/timemachine") },
     { label: "前往 · AI 对话", action: () => navigate("/chat") },
     { label: "前往 · Agent 工作室", action: () => navigate("/agents") },
     { label: "前往 · 工作流画布", action: () => navigate("/workflow") },

@@ -17,6 +17,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/lhb": "龙虎榜",
   "/screener": "策略选股",
   "/backtest": "回测中心",
+  "/timemachine": "K 线时光机",
   "/chat": "AI 对话",
   "/agents": "Agent 工作室",
   "/workflow": "工作流画布",

@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import type { EChartsCoreOption } from "echarts";
+import { History } from "lucide-react";
 import type { DailyBar, IntradayPoint } from "../../shared/types/domain";
 import { EChartBox } from "../../shared/ui/EChartBox";
 
@@ -11,6 +12,7 @@ interface Props {
   bars: DailyBar[];
   intradayPoints: IntradayPoint[];
   loading?: boolean;
+  onOpenTimeMachine?: () => void;
 }
 
 function calcMA(closes: number[], dayCount: number): Array<number | null> {
@@ -35,6 +37,7 @@ export const StockKLineChart: React.FC<Props> = ({
   bars,
   intradayPoints,
   loading = false,
+  onOpenTimeMachine,
 }) => {
   const dailyOption = useMemo<EChartsCoreOption>(() => {
     const dates = bars.map((b) => b.trade_date);
@@ -205,26 +208,39 @@ export const StockKLineChart: React.FC<Props> = ({
           </button>
         </div>
 
-        {period === "daily" && (
-          <div className="flex items-center gap-1 text-[11px]">
-            {(
-              [
-                ["qfq", "前复权"],
-                ["none", "不复权"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                onClick={() => onAdjustChange(k)}
-                className={`px-2 py-0.5 rounded ${
-                  adjust === k ? "t-badge-accent font-medium" : "t-muted hover:t-strong"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="flex items-center gap-2">
+          {period === "daily" && (
+            <div className="flex items-center gap-1 text-[11px]">
+              {(
+                [
+                  ["qfq", "前复权"],
+                  ["none", "不复权"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  onClick={() => onAdjustChange(k)}
+                  className={`px-2 py-0.5 rounded ${
+                    adjust === k ? "t-badge-accent font-medium" : "t-muted hover:t-strong"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {onOpenTimeMachine && (
+            <button
+              type="button"
+              onClick={onOpenTimeMachine}
+              className="t-btn-soft px-2 py-1 rounded-md text-[11px] flex items-center gap-1 font-medium"
+              title="跳转到 K 线时光机检索历史分身与概率扇形"
+            >
+              <History className="w-3 h-3" style={{ color: "var(--t-accent)" }} />
+              <span>找历史分身</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {loading && isEmpty ? (

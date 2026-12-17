@@ -1,5 +1,5 @@
 import React from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppShell } from "./app/shell/AppShell";
 import { MarketOverviewPage } from "./features/market/MarketOverviewPage";
@@ -8,6 +8,7 @@ import { StockDetailDrawer } from "./features/stocks/StockDetailDrawer";
 import { LhbPage } from "./features/lhb/LhbPage";
 import { ScreenerPage } from "./features/screener/ScreenerPage";
 import { BacktestPage } from "./features/backtest/BacktestPage";
+import { TimeMachinePage } from "./features/timemachine/TimeMachinePage";
 import { AgentStudioPage } from "./features/agents/AgentStudioPage";
 import { WorkflowPage } from "./features/workflow/WorkflowPage";
 import { SchedulerPage } from "./features/scheduler/SchedulerPage";
@@ -24,6 +25,11 @@ const queryClient = new QueryClient({
   },
 });
 
+const RoutedStockDrawer: React.FC = () => {
+  const navigate = useNavigate();
+  return <StockDetailDrawer onNavigate={(path) => navigate(path)} />;
+};
+
 export const App: React.FC = () => (
   <QueryClientProvider client={queryClient}>
     <BrowserRouter>
@@ -34,6 +40,7 @@ export const App: React.FC = () => (
           <Route path="/lhb" element={<LhbPage />} />
           <Route path="/screener" element={<ScreenerPage />} />
           <Route path="/backtest" element={<BacktestPage />} />
+          <Route path="/timemachine" element={<TimeMachinePage />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/agents" element={<AgentStudioPage />} />
           <Route path="/workflow" element={<WorkflowPage />} />
@@ -41,7 +48,7 @@ export const App: React.FC = () => (
           <Route path="/settings" element={<SettingsPage />} />
         </Routes>
       </AppShell>
-      <StockDetailDrawer />
+      <RoutedStockDrawer />
       <FloatingCopilot />
     </BrowserRouter>
   </QueryClientProvider>
