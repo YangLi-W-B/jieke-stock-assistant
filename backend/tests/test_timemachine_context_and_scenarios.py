@@ -311,7 +311,7 @@ async def test_context_builder_redacts_stock_name_and_blocks_future_items(tmp_pa
                 news_type="NOTICE",
                 source="巨潮资讯",
                 published_at=datetime(2023, 5, 10, 18, 0, tzinfo=SHANGHAI_TZ),
-                title="中际旭创 300308.SZ：投资者关系活动记录表",
+                title="中际旭创 300308.SZ：2023年半年度业绩预告(2023年5月10日)",
                 content="https://static.cninfo.com.cn/finalpage/2023-05-10/1216000002.PDF",
                 related_codes=["300308.SZ"],
             ),
@@ -350,6 +350,8 @@ async def test_context_builder_redacts_stock_name_and_blocks_future_items(tmp_pa
     assert by_id["ann_t0"].pin_trade_date == as_of_date.isoformat()
     assert by_id["ann_t0"].relative_day == "T0"
     assert by_id["ann_t0"].url.startswith("https://static.cninfo.com.cn/")
+    assert "中际旭创" in by_id["ann_t0"].title
+    assert "2023年5月10日" in by_id["ann_t0"].title
 
     # Future local_news and LHB excluded
     assert [n.news_id for n in raw_pack.local_news] == ["local_valid"]
@@ -383,17 +385,40 @@ async def test_context_builder_redacts_stock_name_and_blocks_future_items(tmp_pa
         if item.pin_display_date is not None:
             assert re.match(r"^T(-\d+|0)$", item.pin_display_date)
 
-    # LHB masked in blind mode
+    # LHB masked in blind mode (close nulled so price doesn't spoil high-priced stocks)
     assert len(masked.lhb_records) == 1
     assert masked.lhb_records[0]["trade_date"] == "T-1"
     assert masked.lhb_records[0]["name"] == "【标的】"
+    assert masked.lhb_records[0]["close"] is None
     assert "300308" not in json.dumps(masked.lhb_records, ensure_ascii=False)
+
+    # Explicit title date/year masking verification (requested pattern)
+    dated_pack = DrillContextPack(
+        announcements=[
+            by_id["ann_t0"].model_copy(
+                update={"title": "中际旭创2024年半年度业绩预告(2024年7月15日)"}
+            )
+        ]
+    )
+    masked_dated = mask_context_for_blind(
+        dated_pack,
+        stock_name="中际旭创",
+        ts_code="300308.SZ",
+        bar_dates=bar_dates,
+    )
+    masked_dated_title = masked_dated.announcements[0].title
+    assert "中际旭创" not in masked_dated_title
+    assert "2024" not in masked_dated_title
+    assert "7月15日" not in masked_dated_title
+    assert "【标的】" in masked_dated_title
+    assert "【某年】" in masked_dated_title and "【某日】" in masked_dated_title
 
     # Entire masked payload must have zero stock name / code / year leaks
     masked_json = json.dumps(masked.model_dump(mode="json"), ensure_ascii=False)
     assert "中际旭创" not in masked_json
     assert "300308" not in masked_json
     assert "2023" not in masked_json
+    assert "5月10日" not in masked_json
 
     # Raw pack must remain unmutated (deep copy check)
     assert raw_pack.announcements[0].url != ""

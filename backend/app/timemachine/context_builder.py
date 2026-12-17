@@ -29,6 +29,23 @@ _MAJOR_INDICES: tuple[tuple[str, str], ...] = (
 _ST_PREFIX_RE = re.compile(r"^(?:[*＊]?\s*[Ss]\s*[Tt]\s*)+")
 _DUP_REDACT_PAREN_RE = re.compile(r"【标的】\s*[（(]\s*【标的】\s*[）)]")
 _DUP_REDACT_RE = re.compile(r"(?:【标的】\s*){2,}")
+_BLIND_DATE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?:19|20)\d{2}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日"), "【某日】"),
+    (re.compile(r"(?<!\d)(?:19|20)\d{2}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)"), "【某日】"),
+    (re.compile(r"(?:19|20)\d{2}\s*年\s*\d{1,2}\s*月"), "【某月】"),
+    (re.compile(r"(?:19|20)\d{2}\s*年"), "【某年】"),
+    (re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)"), "【某年】"),
+)
+
+
+def _mask_blind_dates(text: str) -> str:
+    """Mask explicit calendar dates and 19xx/20xx year tokens in blind-mode text."""
+    if not text:
+        return ""
+    result = text
+    for pattern, repl in _BLIND_DATE_PATTERNS:
+        result = pattern.sub(repl, result)
+    return result
 
 
 def _extract_symbol_and_canon(ts_code: str) -> tuple[str, str]:
@@ -164,8 +181,8 @@ def _mask_financial_summary(
             masked[date_key] = rel
 
     if masked.get("guidance_summary"):
-        masked["guidance_summary"] = redact_blind_text(
-            str(masked["guidance_summary"]), stock_name, ts_code
+        masked["guidance_summary"] = _mask_blind_dates(
+            redact_blind_text(str(masked["guidance_summary"]), stock_name, ts_code)
         )
 
     if isinstance(masked.get("quarters"), list):
@@ -199,7 +216,7 @@ def mask_context_for_blind(
 
     def _mask_items(items: list[DrillAnnouncementItem]) -> None:
         for item in items:
-            item.title = redact_blind_text(item.title, stock_name, ts_code)
+            item.title = _mask_blind_dates(redact_blind_text(item.title, stock_name, ts_code))
             item.display_date = item.relative_day
             if item.pin_trade_date is not None:
                 parsed_pin = _parse_iso_date(item.pin_trade_date)
@@ -220,10 +237,13 @@ def mask_context_for_blind(
     for rec in masked.lhb_records:
         item = dict(rec)
         item["ts_code"] = "【标的】"
+        item["close"] = None
         if "name" in item and item["name"] is not None:
             item["name"] = redact_blind_text(str(item["name"]), stock_name, ts_code)
         if "reason" in item and item["reason"] is not None:
-            item["reason"] = redact_blind_text(str(item["reason"]), stock_name, ts_code)
+            item["reason"] = _mask_blind_dates(
+                redact_blind_text(str(item["reason"]), stock_name, ts_code)
+            )
         parsed_td = _parse_iso_date(item.get("trade_date"))
         if parsed_td is not None:
             _, rel = _relative_day_for_date(parsed_td, sorted_bars)
@@ -246,7 +266,7 @@ def mask_context_for_blind(
         }
     elif masked.campaign_card is not None:
         masked.campaign_card = {
-            k: redact_blind_text(str(v), stock_name, ts_code)
+            k: _mask_blind_dates(redact_blind_text(str(v), stock_name, ts_code))
             for k, v in masked.campaign_card.items()
         }
 
