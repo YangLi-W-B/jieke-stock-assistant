@@ -4,7 +4,9 @@ import asyncio
 import json
 import logging
 import math
-from datetime import date, datetime, timedelta
+import re
+import statistics
+from datetime import date, datetime, time, timedelta
 from math import prod
 from pathlib import Path
 from typing import Any, Literal, Optional, Sequence
@@ -1551,3 +1553,523 @@ class DuckDBWarehouse:
             pe_ttm=r[12],
             pb=r[13],
         )
+
+    # ---------- TimeMachine Read-Only Query Helpers ----------
+    @staticmethod
+    def _parse_concepts_json(raw: Any) -> list[str]:
+        if not raw:
+            return []
+        try:
+            loaded = json.loads(str(raw))
+        except Exception:
+            return []
+        if not isinstance(loaded, list):
+            return []
+        return [str(c).strip() for c in loaded if str(c).strip()]
+
+    @staticmethod
+    def _parse_optional_date(val: Any) -> Optional[date]:
+        if val is None:
+            return None
+        if isinstance(val, datetime):
+            return val.date()
+        if isinstance(val, date):
+            return val
+        text = str(val).strip()
+        if not text:
+            return None
+        if m := re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})", text):
+            try:
+                return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            except ValueError:
+                return None
+        if m := re.match(r"^(\d{4})(\d{2})(\d{2})$", text):
+            try:
+                return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            except ValueError:
+                return None
+        return None
+
+    @staticmethod
+    def _parse_report_period(raw: Any) -> Optional[tuple[date, int]]:
+        """Parse YYYY-MM-DD / YYYYQn / YYYYMMDD report periods into (period_end, lag_days)."""
+        text = str(raw or "").strip()
+        if not text:
+            return None
+        if m := re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})", text):
+            try:
+                d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            except ValueError:
+                return None
+            lag = 30 if d.month <= 3 else (61 if d.month <= 6 else (31 if d.month <= 9 else 120))
+            return d, lag
+        if m := re.match(r"^(\d{4})Q([1-4])$", text, re.IGNORECASE):
+            year, quarter = int(m.group(1)), int(m.group(2))
+            q_end = {
+                1: (date(year, 3, 31), 30),
+                2: (date(year, 6, 30), 61),
+                3: (date(year, 9, 30), 31),
+                4: (date(year, 12, 31), 120),
+            }
+            return q_end[quarter]
+        if m := re.match(r"^(\d{4})(\d{2})(\d{2})$", text):
+            try:
+                d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            except ValueError:
+                return None
+            lag = 30 if d.month <= 3 else (61 if d.month <= 6 else (31 if d.month <= 9 else 120))
+            return d, lag
+        if m := re.match(r"^(\d{4})H1$", text, re.IGNORECASE):
+            return date(int(m.group(1)), 6, 30), 61
+        if m := re.match(r"^(\d{4})$", text):
+            return date(int(m.group(1)), 12, 31), 120
+        return None
+
+    async def get_daily_bars_watermark(self) -> tuple[int, Optional[date]]:
+        def _run() -> tuple[int, Optional[date]]:
+            cur = self._conn.cursor()
+            try:
+                row = cur.execute("SELECT COUNT(*), MAX(trade_date) FROM daily_bars").fetchone()
+                if not row:
+                    return 0, None
+                return int(row[0] or 0), row[1]
+            finally:
+                cur.close()
+
+        return await asyncio.to_thread(_run)
+
+    async def load_stock_bars_for_analog(
+        self,
+    ) -> list[tuple[str, str, str, list[str], date, float, float, float, float, float, float, float]]:
+        def _run() -> list[
+            tuple[str, str, str, list[str], date, float, float, float, float, float, float, float]
+        ]:
+            cur = self._conn.cursor()
+            try:
+                rows = cur.execute(
+                    """
+                    SELECT
+                        b.ts_code,
+                        COALESCE(s.name, b.ts_code),
+                        COALESCE(s.industry, ''),
+                        COALESCE(s.concepts_json, '[]'),
+                        b.trade_date,
+                        b.open,
+                        b.high,
+                        b.low,
+                        b.close,
+                        b.volume,
+                        b.change_pct,
+                        COALESCE(NULLIF(b.adj_factor, 0), 1.0)
+                    FROM daily_bars b
+                    INNER JOIN stocks s ON s.ts_code = b.ts_code
+                    WHERE b.ts_code NOT IN (
+                        '000001.SH', '399001.SZ', '399006.SZ', '000688.SH',
+                        '000300.SH', '000905.SH', '000852.SH', '899050.BJ'
+                    )
+                    ORDER BY b.ts_code ASC, b.trade_date ASC
+                    """
+                ).fetchall()
+                concepts_cache: dict[str, list[str]] = {}
+                result: list[
+                    tuple[str, str, str, list[str], date, float, float, float, float, float, float, float]
+                ] = []
+                for r in rows:
+                    raw_concepts = str(r[3] or "[]")
+                    parsed = concepts_cache.get(raw_concepts)
+                    if parsed is None:
+                        parsed = self._parse_concepts_json(raw_concepts)
+                        concepts_cache[raw_concepts] = parsed
+                    adj = float(r[11]) if r[11] is not None else 1.0
+                    if not math.isfinite(adj) or adj <= 0.0:
+                        adj = 1.0
+                    result.append(
+                        (
+                            str(r[0]),
+                            str(r[1] or r[0]),
+                            str(r[2] or ""),
+                            list(parsed),
+                            r[4],
+                            float(r[5]) if r[5] is not None else 0.0,
+                            float(r[6]) if r[6] is not None else 0.0,
+                            float(r[7]) if r[7] is not None else 0.0,
+                            float(r[8]) if r[8] is not None else 0.0,
+                            float(r[9]) if r[9] is not None else 0.0,
+                            float(r[10]) if r[10] is not None else 0.0,
+                            adj,
+                        )
+                    )
+                return result
+            finally:
+                cur.close()
+
+        return await asyncio.to_thread(_run)
+
+    async def get_market_day_breadth(self, as_of_date: date) -> dict[str, Any]:
+        def _run() -> dict[str, Any]:
+            cur = self._conn.cursor()
+            try:
+                rows = cur.execute(
+                    """
+                    SELECT b.change_pct
+                    FROM daily_bars b
+                    INNER JOIN stocks s ON s.ts_code = b.ts_code
+                    WHERE b.trade_date = ? AND b.change_pct IS NOT NULL
+                      AND b.ts_code NOT IN (
+                          '000001.SH', '399001.SZ', '399006.SZ', '000688.SH',
+                          '000300.SH', '000905.SH', '000852.SH', '899050.BJ'
+                      )
+                    """,
+                    [as_of_date],
+                ).fetchall()
+                chgs = [float(r[0]) for r in rows if r[0] is not None and math.isfinite(float(r[0]))]
+                sample_stocks = len(chgs)
+                if sample_stocks == 0:
+                    return {
+                        "up_count": 0,
+                        "down_count": 0,
+                        "flat_count": 0,
+                        "limit_up_est": 0,
+                        "limit_down_est": 0,
+                        "median_change_pct": None,
+                        "sample_stocks": 0,
+                        "low_coverage_note": "该交易日本地股票日线覆盖为 0 只，暂无市场广度数据",
+                    }
+                up_count = sum(1 for c in chgs if c > 0.0)
+                down_count = sum(1 for c in chgs if c < 0.0)
+                flat_count = sample_stocks - up_count - down_count
+                limit_up_est = sum(1 for c in chgs if c >= 9.5)
+                limit_down_est = sum(1 for c in chgs if c <= -9.5)
+                median_change_pct = round(float(statistics.median(chgs)), 2)
+                note = (
+                    f"本地截面仅覆盖 {sample_stocks} 只股票（<50），市场广度仅供参考"
+                    if sample_stocks < 50
+                    else ""
+                )
+                return {
+                    "up_count": up_count,
+                    "down_count": down_count,
+                    "flat_count": flat_count,
+                    "limit_up_est": limit_up_est,
+                    "limit_down_est": limit_down_est,
+                    "median_change_pct": median_change_pct,
+                    "sample_stocks": sample_stocks,
+                    "low_coverage_note": note,
+                }
+            finally:
+                cur.close()
+
+        return await asyncio.to_thread(_run)
+
+    async def query_news_in_range(
+        self,
+        start_dt: datetime,
+        end_dt: datetime,
+        *,
+        ts_code: Optional[str] = None,
+        news_type: Optional[str] = None,
+        limit: int = 20,
+    ) -> list[NewsItem]:
+        canon = normalize_ts_code(ts_code) if ts_code else None
+        start_naive = (
+            self._to_shanghai_naive(start_dt)
+            if isinstance(start_dt, datetime)
+            else datetime.combine(start_dt, time.min)
+        )
+        end_naive = (
+            self._to_shanghai_naive(end_dt)
+            if isinstance(end_dt, datetime)
+            else datetime.combine(end_dt, time.max)
+        )
+        cap = max(1, int(limit))
+
+        def _run() -> list[NewsItem]:
+            cur = self._conn.cursor()
+            try:
+                where = ["published_at >= ?", "published_at <= ?"]
+                params: list[Any] = [start_naive, end_naive]
+                if canon:
+                    where.append("related_codes_json LIKE ?")
+                    params.append(f"%{canon}%")
+                if news_type and news_type != "ALL":
+                    where.append("news_type = ?")
+                    params.append(news_type)
+                sql = (
+                    "SELECT news_id, news_type, source, published_at, title, content, "
+                    "related_codes_json, related_sectors_json, sentiment_hint "
+                    f"FROM news_items WHERE {' AND '.join(where)} ORDER BY published_at DESC LIMIT ?"
+                )
+                params.append(cap)
+                rows = cur.execute(sql, params).fetchall()
+                return [
+                    NewsItem(
+                        news_id=r[0],
+                        news_type=r[1],
+                        source=r[2],
+                        published_at=(
+                            r[3].replace(tzinfo=SHANGHAI_TZ)
+                            if isinstance(r[3], datetime) and r[3].tzinfo is None
+                            else r[3]
+                        ),
+                        title=r[4],
+                        content=r[5] or "",
+                        related_codes=json.loads(r[6] or "[]"),
+                        related_sectors=json.loads(r[7] or "[]"),
+                        sentiment_hint=r[8],
+                    )
+                    for r in rows
+                ]
+            finally:
+                cur.close()
+
+        return await asyncio.to_thread(_run)
+
+    async def query_lhb_in_range(
+        self,
+        ts_code: str,
+        start_date: date,
+        end_date: date,
+        limit: int = 10,
+    ) -> list[dict[str, Any]]:
+        canon = normalize_ts_code(ts_code)
+        cap = max(1, int(limit))
+
+        def _run() -> list[dict[str, Any]]:
+            cur = self._conn.cursor()
+            try:
+                rows = cur.execute(
+                    """
+                    SELECT ts_code, trade_date, name, close, change_pct, reason,
+                           buy_total, sell_total, net_buy, inst_net_buy, seats_json
+                    FROM dragon_tiger_records
+                    WHERE ts_code = ? AND trade_date >= ? AND trade_date <= ?
+                    ORDER BY trade_date DESC
+                    LIMIT ?
+                    """,
+                    [canon, start_date, end_date, cap],
+                ).fetchall()
+                return [self._row_to_lhb(r).model_dump(mode="json") for r in rows]
+            finally:
+                cur.close()
+
+        return await asyncio.to_thread(_run)
+
+    async def query_latest_financial_before(
+        self,
+        ts_code: str,
+        as_of_date: date,
+    ) -> Optional[dict[str, Any]]:
+        canon = normalize_ts_code(ts_code)
+
+        def _run() -> Optional[dict[str, Any]]:
+            cur = self._conn.cursor()
+            try:
+                rows = cur.execute(
+                    "SELECT ts_code, report_period, revenue, revenue_yoy, net_profit, net_profit_yoy, "
+                    "deducted_net_profit, gross_margin, net_margin, roe, ocf_to_net_profit, debt_ratio, "
+                    "guidance_summary, quarters_json, segments_json, announcement_date "
+                    "FROM financial_reports WHERE ts_code = ? ORDER BY report_period DESC",
+                    [canon],
+                ).fetchall()
+                if not rows:
+                    return None
+
+                # Candidate tuple: (period_end, priority [1=full row, 0=quarter fallback], report_period, payload)
+                candidates: list[tuple[date, int, str, dict[str, Any]]] = []
+
+                for r in rows:
+                    parsed_row = self._parse_report_period(r[1])
+                    try:
+                        raw_quarters = json.loads(r[13] or "[]")
+                        if not isinstance(raw_quarters, list):
+                            raw_quarters = []
+                    except Exception:
+                        raw_quarters = []
+
+                    # Extract any disclosed quarters within quarters_json (zero lookahead)
+                    explicit_by_period_end: dict[date, date] = {}
+                    disclosed_quarters: list[dict[str, Any]] = []
+                    for q in raw_quarters:
+                        if not isinstance(q, dict):
+                            continue
+                        q_parsed = self._parse_report_period(q.get("period"))
+                        if q_parsed is None:
+                            continue
+                        q_end, q_lag = q_parsed
+                        q_explicit: Optional[date] = None
+                        for key in ("announcement_date", "announce_date", "notice_date", "pub_date"):
+                            d_val = self._parse_optional_date(q.get(key))
+                            if d_val is not None and d_val >= q_end:
+                                q_explicit = d_val
+                                explicit_by_period_end.setdefault(q_end, d_val)
+                                break
+                        q_disc = q_explicit if q_explicit is not None else (q_end + timedelta(days=q_lag))
+                        if q_disc <= as_of_date:
+                            disclosed_quarters.append(q)
+                            candidates.append(
+                                (
+                                    q_end,
+                                    0,
+                                    str(q.get("period") or ""),
+                                    {
+                                        "ts_code": str(r[0]),
+                                        "report_period": str(q.get("period") or ""),
+                                        "announcement_date": q_explicit.isoformat() if q_explicit else None,
+                                        "effective_disclosure_date": q_disc.isoformat(),
+                                        "revenue": q.get("revenue"),
+                                        "revenue_yoy": q.get("revenue_yoy"),
+                                        "net_profit": q.get("net_profit"),
+                                        "net_profit_yoy": q.get("net_profit_yoy"),
+                                        "deducted_net_profit": None,
+                                        "gross_margin": None,
+                                        "net_margin": None,
+                                        "roe": None,
+                                        "ocf_to_net_profit": None,
+                                        "debt_ratio": None,
+                                        "guidance_summary": None,
+                                        "quarters": [q],
+                                        "revenue_segments": [],
+                                    },
+                                )
+                            )
+
+                    if parsed_row is None:
+                        continue
+                    period_end, lag_days = parsed_row
+                    row_explicit = self._parse_optional_date(r[15])
+                    if row_explicit is not None and row_explicit < period_end:
+                        row_explicit = None
+                    if row_explicit is None:
+                        row_explicit = explicit_by_period_end.get(period_end)
+                    disclosure_date = (
+                        row_explicit if row_explicit is not None else (period_end + timedelta(days=lag_days))
+                    )
+                    if disclosure_date <= as_of_date:
+                        try:
+                            segments = json.loads(r[14] or "[]")
+                            if not isinstance(segments, list):
+                                segments = []
+                        except Exception:
+                            segments = []
+                        candidates.append(
+                            (
+                                period_end,
+                                1,
+                                str(r[1]),
+                                {
+                                    "ts_code": str(r[0]),
+                                    "report_period": str(r[1]),
+                                    "announcement_date": row_explicit.isoformat() if row_explicit else None,
+                                    "effective_disclosure_date": disclosure_date.isoformat(),
+                                    "revenue": r[2],
+                                    "revenue_yoy": r[3],
+                                    "net_profit": r[4],
+                                    "net_profit_yoy": r[5],
+                                    "deducted_net_profit": r[6],
+                                    "gross_margin": r[7],
+                                    "net_margin": r[8],
+                                    "roe": r[9],
+                                    "ocf_to_net_profit": r[10],
+                                    "debt_ratio": r[11],
+                                    "guidance_summary": r[12],
+                                    "quarters": disclosed_quarters,
+                                    "revenue_segments": segments,
+                                },
+                            )
+                        )
+
+                if not candidates:
+                    return None
+                best = max(candidates, key=lambda item: (item[0], item[1], item[2]))
+                return best[3]
+            finally:
+                cur.close()
+
+        return await asyncio.to_thread(_run)
+
+    async def list_distinct_industries_and_concepts(self) -> tuple[list[str], list[str]]:
+        def _run() -> tuple[list[str], list[str]]:
+            cur = self._conn.cursor()
+            try:
+                ind_rows = cur.execute(
+                    "SELECT DISTINCT TRIM(industry) FROM stocks "
+                    "WHERE industry IS NOT NULL AND TRIM(industry) <> ''"
+                ).fetchall()
+                industries = sorted({str(r[0]).strip() for r in ind_rows if str(r[0] or "").strip()})
+
+                con_rows = cur.execute(
+                    "SELECT concepts_json FROM stocks "
+                    "WHERE concepts_json IS NOT NULL AND concepts_json <> '' AND concepts_json <> '[]'"
+                ).fetchall()
+                concepts_set: set[str] = set()
+                for r in con_rows:
+                    concepts_set.update(self._parse_concepts_json(r[0]))
+                return industries, sorted(concepts_set)
+            finally:
+                cur.close()
+
+        return await asyncio.to_thread(_run)
+
+    async def get_stock_codes_by_sector(
+        self,
+        *,
+        industry: str = "",
+        concept: str = "",
+    ) -> list[str]:
+        target_ind = industry.strip()
+        target_con = concept.strip()
+        if not target_ind and not target_con:
+            return []
+
+        def _run() -> list[str]:
+            cur = self._conn.cursor()
+            try:
+                rows = cur.execute(
+                    "SELECT ts_code, industry, concepts_json FROM stocks ORDER BY ts_code ASC"
+                ).fetchall()
+                matched: list[str] = []
+                for ts_code, ind, concepts_json in rows:
+                    if target_ind and str(ind or "").strip() != target_ind:
+                        continue
+                    if target_con and target_con not in self._parse_concepts_json(concepts_json):
+                        continue
+                    matched.append(str(ts_code))
+                return matched
+            finally:
+                cur.close()
+
+        return await asyncio.to_thread(_run)
+
+    async def list_hot_concept_names(self, limit: int = 40) -> list[str]:
+        cap = max(1, int(limit))
+
+        def _run() -> list[str]:
+            cur = self._conn.cursor()
+            try:
+                latest_row = cur.execute(
+                    """
+                    SELECT COALESCE(
+                        MAX(CASE WHEN date_basis IN ('upstream', 'verified_request') THEN trade_date END),
+                        MAX(trade_date)
+                    )
+                    FROM sector_quotes
+                    WHERE sector_type = 'CONCEPT'
+                    """
+                ).fetchone()
+                if not latest_row or latest_row[0] is None:
+                    return []
+                rows = cur.execute(
+                    """
+                    SELECT name
+                    FROM sector_quotes
+                    WHERE sector_type = 'CONCEPT' AND trade_date = ? AND TRIM(name) <> ''
+                    ORDER BY change_pct DESC, COALESCE(amount, 0) DESC, name ASC
+                    """,
+                    [latest_row[0]],
+                ).fetchall()
+                names = list(dict.fromkeys(str(r[0]).strip() for r in rows if str(r[0] or "").strip()))
+                return names[:cap]
+            finally:
+                cur.close()
+
+        return await asyncio.to_thread(_run)
