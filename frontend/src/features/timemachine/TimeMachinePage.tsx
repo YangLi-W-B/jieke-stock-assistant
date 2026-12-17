@@ -2,6 +2,7 @@ import React from "react";
 import { useSearchParams } from "react-router-dom";
 import { BookOpen, History, Target } from "lucide-react";
 import { AnalogCompareTab } from "./AnalogCompareTab";
+import { BlindDrillTab } from "./BlindDrillTab";
 
 export type TimeMachineTabId = "analog" | "drill" | "notes";
 
@@ -64,9 +65,7 @@ export const TimeMachinePage: React.FC = () => {
       </div>
 
       {activeTab === "analog" && <AnalogCompareTab initialCode={initialCode} />}
-      {activeTab === "drill" && (
-        <div className="t-card p-6 text-center text-xs t-muted">盲测复盘训练加载中...</div>
-      )}
+      {activeTab === "drill" && <BlindDrillTab />}
       {activeTab === "notes" && (
         <div className="t-card p-6 text-center text-xs t-muted">复盘笔记与胜率加载中...</div>
       )}
