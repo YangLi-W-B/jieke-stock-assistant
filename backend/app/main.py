@@ -303,7 +303,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             warehouse.close()
             await sqlite.close()
 
-    app = FastAPI(title="A-Share AI Research Workbench API", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="A-Share AI Research Workbench API", version="1.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origins,

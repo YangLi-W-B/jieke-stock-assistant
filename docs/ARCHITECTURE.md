@@ -9,7 +9,7 @@ Alpha·A 采用**本地自托管、前后端分离、双存储协同、确定性
 ```mermaid
 flowchart TB
     subgraph Client["前端 SPA（React 19 + TypeScript + Vite + ECharts + React Flow）"]
-        UI["10 大功能页面 + 个股研究抽屉 + 悬浮副驾 + 多风格会诊弹窗"]
+        UI["11 大功能页面 + 个股/ETF 研究抽屉 + 悬浮副驾 + 多风格会诊弹窗"]
         Store["TanStack Query + Zustand + WebSocket Client"]
     end
 
@@ -19,7 +19,7 @@ flowchart TB
         API["REST Routers + Access Token Guard + WebSocket Hub"]
         Market["行情聚合 MarketAggregator<br/>全A快照 StockListService<br/>龙虎榜 LhbService · 异动 AnomalyEngine"]
         AI["LlmGateway（多源/Prompt Cache）<br/>AgentRunner（ReAct 护栏）<br/>MultiStylePanelService（3阶段并发会诊）<br/>25 只读确定性投研工具"]
-        Quant["ScreenerService（Polars 选股）<br/>BacktestService（A股规则回测）<br/>SubprocessRunner（隔离进程执行）"]
+        Quant["ScreenerService（Polars 选股）<br/>BacktestService（A股规则回测）<br/>TimeMachine（0-Token 历史分身 & 盲测）<br/>SubprocessRunner（隔离进程执行）"]
         Flow["WorkflowEngine（Kahn DAG 并发）<br/>TradingCalendarScheduler（交易日历定时）<br/>Notifier（全渠道加密推送）"]
     end
 
@@ -48,7 +48,7 @@ flowchart TB
 
 | 数据库 | 定位 | 存储内容 | 并发策略 |
 | --- | --- | --- | --- |
-| **SQLite** (`data/app.db`) | 事务型业务库（SQLAlchemy Async + `aiosqlite`） | 数据源优先级、Fernet 加密 API Key / Webhook、Agent 模板与运行记录、多会话对话历史、工具产物卸载表、选股策略与版本、回测任务元数据、DAG 工作流与研报归档、定时作业与归档终态标记（`sync_states`） | 异步短事务，低锁竞争 |
+| **SQLite** (`data/app.db`) | 事务型业务库（SQLAlchemy Async + `aiosqlite`） | 数据源优先级、Fernet 加密 API Key / Webhook、Agent 模板与运行记录、多会话对话历史、工具产物卸载表、选股策略与版本、回测任务元数据、时光机盲测记录与复盘笔记、DAG 工作流与研报归档、定时作业与归档终态标记（`sync_states`） | 异步短事务，低锁竞争 |
 | **DuckDB** (`data/market.duckdb`) | 列式分析数仓（`duckdb` + `polars`） | 5,500+ 只 A 股证券主表、数百万条前复权日线、季报/年报与营收构成、历史 PE/PB 估值快照、概念/行业板块日线与轮动、涨跌停三池归档、龙虎榜与席位明细、快讯与公告 | 应用内单连接 + 异步写锁串行写入 + `asyncio.to_thread` 并发只读游标 |
 
 > **工程说明**：DuckDB 文件同一时刻只允许一个读写进程打开；本地运行时由 FastAPI 进程独占，所有后台任务与并发回填均通过应用内 `DuckDBWarehouse` 共享连接写入。

@@ -1,13 +1,13 @@
 # Alpha·A — A 股 AI 投研工作台 (`jieke-stock-assistant`)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v1.0.0-brightgreen.svg)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-brightgreen.svg)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](backend/pyproject.toml)
 [![React](https://img.shields.io/badge/React-19%20%2B%20TypeScript-61DAFB.svg)](frontend/package.json)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg)](backend/pyproject.toml)
 [![DuckDB](https://img.shields.io/badge/DuckDB%20%2B%20Polars-Local%20Warehouse-FFF000.svg)](docs/ARCHITECTURE.md)
 
-**Alpha·A** 是一款面向个人交易者与投研爱好者的**自托管 A 股全链路 AI 投研工作台**。采用前后端分离架构（FastAPI + SQLite + DuckDB + Polars 后端，React 19 + TypeScript + Vite + ECharts + React Flow 前端），将**盘中实时盯盘与异动**、**龙虎榜与游资席位画像**、**经典交易著作短线流派 Agent 与多风格并行会诊**、**无状态策略选股与 A 股高仿真回测**、**可视化 DAG 投研工作流**及**交易日历感知定时调度**整合为一套本地可控的闭环系统。
+**Alpha·A** 是一款面向个人交易者与投研爱好者的**自托管 A 股全链路 AI 投研工作台**。采用前后端分离架构（FastAPI + SQLite + DuckDB + Polars 后端，React 19 + TypeScript + Vite + ECharts + React Flow 前端），将**盘面驾驶舱与异动盯盘**、**K 线时光机（历史分身与盲测复盘）**、**龙虎榜与游资席位画像**、**经典交易著作短线流派 Agent 与多风格并行会诊**、**无状态策略选股与 A 股高仿真回测**、**可视化 DAG 投研工作流**及**交易日历感知定时调度**整合为一套本地可控的闭环系统。
 
 > **免责声明（Disclaimer）**  
 > 本项目仅用于个人金融数据工程学习、量化策略回测验证与 AI 辅助研究，**不构成任何投资建议、收益承诺或证券交易依据**。A 股市场存在显著波动与政策风险，所有基于本系统生成的研报、作战卡、选股结果或回测绩效均须由使用者自行独立核验并承担全部交易盈亏。
@@ -37,7 +37,8 @@
 
 | 模块 | 核心能力 |
 | --- | --- |
-| **盘面驾驶舱与多源数据中台** | 插件化防封控多源路由（腾讯 / 新浪 / 同花顺 / 巨潮 / BaoStock / AkShare / Tushare），支持单能力优先级动态调整、上游服务族熔断冷却、TTL 缓存 + 单飞合并（Singleflight）与闭市终态本地归档；大盘紧凑/舒展双布局（6 大核心指数持久化兜底、涨跌分布、概念/行业板块热力去重、5 日轮动矩阵、资金流向、涨跌停梯队、自选股实时订阅与盘中异动归因）；全 A 5,500+ 股票服务端分页列表与 5 页签个股深度研究抽屉（K 线/分时、营收财报、新闻公告、资金筹码、龙虎榜、AI 研报）；3 套低眩光护眼主题（暗夜石墨 / 暖炭护眼 / 雾白纸感）与全局 `Ctrl+K` 命令面板 |
+| **盘面驾驶舱与多源数据中台** | 插件化防封控多源路由（腾讯 / 新浪 / 同花顺 / 巨潮 / BaoStock / AkShare / Tushare），支持单能力优先级动态调整、上游服务族熔断冷却、TTL 缓存 + 单飞合并（Singleflight）与闭市终态本地归档；**4-Tab 机构级盘面驾驶舱**（盘面总览 / 全量板块 / 完整轮动矩阵 / 资金与 44 只核心 ETF 看板，含 6 大核心指数持久化兜底、全市场涨跌分布、AI 脉搏与主力资金动向、连板梯队、自选股实时订阅与盘中异动归因）；全 A 5,500+ 股票服务端分页列表与支持 ETF 专属适配的个股深度研究抽屉；3 套低眩光护眼主题与全局 `Ctrl+K` 命令面板 |
+| **K 线时光机（历史分身与盲测）** | 0-Token 本地多特征相似形态检索引擎（支持同题材 / 同行业 / 同自选 / 全市场 / 自身历史，基于 DuckDB 列式加载与向量化打分，输出 Top-K 历史分身、未来 5/10/20 日胜率、盈亏比、最大回撤与概率扇形图）；**零前视盲测推演训练场**（匿名化经典行情、巨潮公告日期脱敏防剧透、三向决策评分与按需低 Token 流派 AI 教官复盘）；复盘笔记、盲测胜率排行与 Markdown 一键导出 |
 | **短线实战 Agent 工作室与多风格并行会诊** | 内置 **10 位预置投研专家**（1 位投研总管 + **3 位经典交易著作短线流派**：`@利弗莫尔` 关键点趋势、`@VCP突破` 欧奈尔/米勒维尼二阶段突破、`@龙头接力` A 股情绪接力 + 6 位专职研究员）与 **25 个确定性只读 A 股投研工具**（含 VCP 形态与枢轴止损、全市场 RPS、板块龙头与姐妹股共振、短线情绪周期与晋级率、估值分位与公告排雷、一调多合全景快照）；支持**单快照多风格并行会诊**（1 次预取共享事实包 → 2–4 流派并行独立推演 → 投研主编一票否决终审作战卡）、对话/悬浮副驾/个股抽屉快捷流派切换、思考模型 `8192` Token 预算与空输出兜底恢复、以及安全的官方模板同步/重置 |
 | **龙虎榜与盘中异动监控** | 每日龙虎榜明细与榜单日期/席位覆盖标注、机构专用与知名游资席位自动打标（支持自定义规则）、席位反查与上榜后 1/3/5 日真实溢价统计、后台冷却防抖席位补齐；盘中异动规则监控引擎与一键 AI 归因 |
 | **无状态策略选股与 A 股高仿真回测** | 三阶选股中心（内置策略模板、可视化 AND/OR 规则编排、AI 自然语言转译与人工审核确认、独立隔离子进程 `def select(ctx)` Python 策略与版本管理、`full_market_max_date` 防单股日期偏斜、`live_only` 严格防前视）；A 股真实规则回测中心（Parquet 切片隔离、严格 T+1、创业板 `2020-08-24` / 科创板 / 北交所 / ST / 新股前 5 日差异化涨跌幅、涨停拒买 / 跌停顺延、佣金/印花税/滑点、止盈止损与大盘均线择时、WS 实时进度取消、多回测对比与 30 条分页成交明细） |
@@ -127,7 +128,7 @@ backend/.venv/bin/pip install -e "backend[dev]"
 | [docs/AGENT_STYLES.md](docs/AGENT_STYLES.md) | 10 位预置投研专家、三大经典交易著作短线流派、25 个确定性工具全景清单与多风格并行会诊工作机制 |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker 部署、本地开发、全市场历史数据并发回填（`scripts/backfill.cmd`）、多源故障切换与排错指南 |
 | [docs/TODO-data-sources.md](docs/TODO-data-sources.md) | A 股免费数据源稳定性治理记录与后续 Roadmap |
-| [CHANGELOG.md](CHANGELOG.md) | 版本发布日志（当前 `v1.0.0`） |
+| [CHANGELOG.md](CHANGELOG.md) | 版本发布日志（当前 `v1.1.0`） |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献指南、开发规范与测试验证流程 |
 | [SECURITY.md](SECURITY.md) | 本地自托管安全模型、凭据加密机制与漏洞反馈说明 |
 
@@ -136,14 +137,14 @@ backend/.venv/bin/pip install -e "backend[dev]"
 ## 测试与质量验证
 
 ```bash
-# 后端全量测试（117 项用例，全部基于 tmp_path 隔离，不触碰线上 data/ 库）
+# 后端全量测试（141 项用例，全部基于 tmp_path 隔离，不触碰线上 data/ 库）
 backend/.venv/bin/pytest backend/tests -q          # macOS / Linux
 backend\.venv\Scripts\pytest.exe backend\tests -q  # Windows
 
 # 后端静态检查
 backend\.venv\Scripts\ruff.exe check --select F backend\app backend\tests
 
-# 前端全量单元测试（18 个测试文件 / 44 项用例）与生产构建
+# 前端全量单元测试（21 个测试文件 / 53 项用例）与生产构建
 cd frontend && npm test -- --run && npm run build
 ```
 
@@ -166,6 +167,7 @@ jieke-stock-assistant/
 │   │   ├── quant/                 # Polars 无状态选股、防前视校验、Parquet 切片与独立子进程回测引擎
 │   │   ├── scheduler/             # A 股交易日历感知定时调度中心与每日选股快照
 │   │   ├── storage/               # SQLite（配置/会话/工作流/加密凭据）+ DuckDB（行情/财报/估值/龙虎榜数仓）
+│   │   ├── timemachine/           # K 线时光机（0-Token 多特征历史分身引擎、零前视盲测与复盘笔记）
 │   │   └── workflow/              # DAG 拓扑校验、异步并发执行器、多空辩论与内置模板
 │   └── tests/                     # 后端单元、集成与端到端测试套件
 ├── frontend/
@@ -173,7 +175,7 @@ jieke-stock-assistant/
 │   ├── nginx.conf                 # SPA 路由回退 + /api/ 与 /ws 反向代理
 │   └── src/
 │       ├── app/                   # AppShell、三套护眼主题、全局 Ctrl+K 命令面板
-│       ├── features/              # 大盘、股票、龙虎榜、选股、回测、对话、Agent 工作室、工作流、定时任务、设置
+│       ├── features/              # 驾驶舱、股票、龙虎榜、选股、回测、K 线时光机、对话、Agent、工作流、定时、设置
 │       └── shared/                # API/WS 客户端、领域类型、XSS 安全 MarkdownRenderer 与通用组件
 ├── docs/                          # 面向社区的架构、流派 Agent、部署运维与数据源治理文档
 ├── scripts/

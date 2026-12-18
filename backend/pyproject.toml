@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jieke-stock-backend"
-version = "1.0.0"
+version = "1.1.0"
 description = "A-share AI research workbench backend (FastAPI + SQLite + DuckDB)"
 requires-python = ">=3.11"
 dependencies = [
