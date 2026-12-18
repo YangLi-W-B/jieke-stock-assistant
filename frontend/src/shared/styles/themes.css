@@ -5,6 +5,7 @@
 /* ========= 3 LOW-GLARE CRAFTED THEMES (Linear Graphite / Warm Charcoal / Paper Light) ========= */
 body[data-theme="graphite"],
 body:not([data-theme]) {
+  color-scheme: dark;
   --t-bg: #101216;
   --t-sidebar: #13161c;
   --t-surface: #171a22;
@@ -28,6 +29,7 @@ body:not([data-theme]) {
 }
 
 body[data-theme="charcoal"] {
+  color-scheme: dark;
   --t-bg: #161513;
   --t-sidebar: #1b1917;
   --t-surface: #201e1b;
@@ -51,6 +53,7 @@ body[data-theme="charcoal"] {
 }
 
 body[data-theme="paper"] {
+  color-scheme: light;
   --t-bg: #f4f4f1;
   --t-sidebar: #fafaf8;
   --t-surface: #ffffff;
@@ -134,6 +137,35 @@ input[type="checkbox"] {
 .t-btn-soft:hover {
   background: var(--t-hover);
   border-color: var(--t-border-strong);
+}
+
+.t-input {
+  background: var(--t-elevated);
+  border: 1px solid var(--t-border);
+  color: var(--t-fg-strong);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.t-input:focus,
+.t-input:focus-within {
+  border-color: var(--t-accent);
+  outline: none;
+}
+.t-input::placeholder,
+.t-input input::placeholder,
+.t-input textarea::placeholder {
+  color: var(--t-muted);
+}
+.t-input option {
+  background: var(--t-surface);
+  color: var(--t-fg-strong);
+}
+
+.t-badge {
+  background: var(--t-elevated);
+  color: var(--t-fg);
+  border: 1px solid var(--t-border);
+  border-radius: 5px;
+  padding: 1px 6px;
 }
 
 .t-badge-up { background: rgba(223, 90, 102, 0.12); color: var(--t-up); border: 1px solid rgba(223, 90, 102, 0.24); }

@@ -117,6 +117,13 @@ class StockListService:
         """Non-blocking snapshot accessor for MarketAggregator breadth computation."""
         return list(self._items), self._is_degraded
 
+    def get_cached_quote_item(self, ts_code: str) -> Optional[dict[str, Any]]:
+        """O(1) non-blocking lookup of a single stock's latest cached snapshot entry."""
+        idx = self._index_by_code.get(ts_code)
+        if idx is None or idx >= len(self._items):
+            return None
+        return dict(self._items[idx])
+
     @property
     def snapshot_source(self) -> str:
         return self._source

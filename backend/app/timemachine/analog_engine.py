@@ -107,71 +107,82 @@ def _build_query_features(series: StockBarSeries, end_idx: int, window_size: int
 
 
 def _score_batch(
-    batch_items: list[tuple[StockBarSeries, np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]],
+    batch_items: list[
+        tuple[StockBarSeries, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]
+    ],
     q: _QueryFeatures,
     window_size: int,
     top_k: int,
+    min_score_cutoff: float = -1.0,
 ) -> list[_CandidateMatch]:
     if not batch_items:
         return []
 
-    win_close = np.concatenate([item[1] for item in batch_items], axis=0).astype(np.float64, copy=False)
-    win_vol = np.concatenate([item[2] for item in batch_items], axis=0).astype(np.float64, copy=False)
-    win_bias = np.concatenate([item[3] for item in batch_items], axis=0).astype(np.float64, copy=False)
+    win_close = np.concatenate([item[1] for item in batch_items], axis=0).astype(np.float32, copy=False)
+    win_log_p = np.concatenate([item[2] for item in batch_items], axis=0).astype(np.float32, copy=False)
+    win_log_v = np.concatenate([item[3] for item in batch_items], axis=0).astype(np.float32, copy=False)
+    win_bias = np.concatenate([item[4] for item in batch_items], axis=0).astype(np.float32, copy=False)
 
-    # 1. shape_sim (weight 0.45): z-scored ln(C_t / C_0) -> 0.5 * (cos + 1)
-    log_p = np.log(win_close / win_close[:, :1])
-    log_p_c = log_p - np.mean(log_p, axis=1, keepdims=True)
-    p_norm = np.linalg.norm(log_p_c, axis=1, keepdims=True)
-    p_zero = p_norm[:, 0] <= 1e-12
-    p_unit = log_p_c / np.where(p_norm > 1e-12, p_norm, 1.0)
+    q_shape32 = q.shape_unit.astype(np.float32, copy=False)
+    q_vol32 = q.vol_unit.astype(np.float32, copy=False)
+    q_bias32 = q.bias_unit.astype(np.float32, copy=False)
+
+    # 1. shape_sim (weight 0.45): z-scored ln(C_t / C_0) == centered ln(C_t) -> 0.5 * (cos + 1)
+    log_p_c = win_log_p - np.mean(win_log_p, axis=1, keepdims=True)
+    p_norm = np.sqrt(np.einsum("ij,ij->i", log_p_c, log_p_c))
+    p_zero = p_norm <= 1e-6
     if q.shape_flat:
-        cos_shape = np.where(p_zero, 1.0, 0.0)
+        cos_shape = np.where(p_zero, np.float32(1.0), np.float32(0.0))
     else:
-        cos_shape = np.clip(p_unit @ q.shape_unit, -1.0, 1.0)
-        cos_shape = np.where(p_zero, 0.0, cos_shape)
-    shape_sim = 0.5 * (cos_shape + 1.0)
+        dot_p = log_p_c @ q_shape32
+        cos_shape = np.clip(dot_p / np.where(p_zero, np.float32(1.0), p_norm), -1.0, 1.0)
+        cos_shape = np.where(p_zero, np.float32(0.0), cos_shape)
+    shape_sim = np.float32(0.5) * (cos_shape + np.float32(1.0))
 
     # 2. scale_sim (weight 0.15): 0.6*exp(-|R_q-R_c|/0.15) + 0.4*exp(-|sigma_q-sigma_c|/0.025)
-    cand_ret = win_close[:, -1] / win_close[:, 0] - 1.0
-    daily_rets = win_close[:, 1:] / win_close[:, :-1] - 1.0
+    cand_ret = win_close[:, -1] / win_close[:, 0] - np.float32(1.0)
+    daily_rets = win_close[:, 1:] / win_close[:, :-1] - np.float32(1.0)
     cand_sigma = np.std(daily_rets, axis=1)
-    scale_sim = 0.6 * np.exp(-np.abs(q.ret - cand_ret) / 0.15) + 0.4 * np.exp(
-        -np.abs(q.sigma - cand_sigma) / 0.025
+    scale_sim = np.float32(0.6) * np.exp(
+        -np.abs(np.float32(q.ret) - cand_ret) / np.float32(0.15)
+    ) + np.float32(0.4) * np.exp(
+        -np.abs(np.float32(q.sigma) - cand_sigma) / np.float32(0.025)
     )
 
-    # 3. volume_sim (weight 0.25): z-scored ln((vol+1)/(median+1)) -> 0.5 * (cos + 1)
-    vol_pos = np.maximum(win_vol, 0.0)
-    vol_med = np.median(vol_pos, axis=1, keepdims=True)
-    log_v = np.log((vol_pos + 1.0) / (vol_med + 1.0))
-    log_v_c = log_v - np.mean(log_v, axis=1, keepdims=True)
-    v_norm = np.linalg.norm(log_v_c, axis=1, keepdims=True)
-    v_zero = v_norm[:, 0] <= 1e-12
-    v_unit = log_v_c / np.where(v_norm > 1e-12, v_norm, 1.0)
+    # 3. volume_sim (weight 0.25): centered ln((vol+1)/(median+1)) == centered ln(vol+1)
+    log_v_c = win_log_v - np.mean(win_log_v, axis=1, keepdims=True)
+    v_norm = np.sqrt(np.einsum("ij,ij->i", log_v_c, log_v_c))
+    v_zero = v_norm <= 1e-6
     if q.vol_flat:
-        cos_vol = np.where(v_zero, 1.0, 0.0)
+        cos_vol = np.where(v_zero, np.float32(1.0), np.float32(0.0))
     else:
-        cos_vol = np.clip(v_unit @ q.vol_unit, -1.0, 1.0)
-        cos_vol = np.where(v_zero, 0.0, cos_vol)
-    volume_sim = 0.5 * (cos_vol + 1.0)
+        dot_v = log_v_c @ q_vol32
+        cos_vol = np.clip(dot_v / np.where(v_zero, np.float32(1.0), v_norm), -1.0, 1.0)
+        cos_vol = np.where(v_zero, np.float32(0.0), cos_vol)
+    volume_sim = np.float32(0.5) * (cos_vol + np.float32(1.0))
 
     # 4. ma_sim (weight 0.15): L2-normalized clipped bias20 preserving sign -> 0.5 * (cos + 1)
-    b_norm = np.linalg.norm(win_bias, axis=1, keepdims=True)
-    b_zero = b_norm[:, 0] <= 1e-12
-    b_unit = win_bias / np.where(b_norm > 1e-12, b_norm, 1.0)
+    b_norm = np.sqrt(np.einsum("ij,ij->i", win_bias, win_bias))
+    b_zero = b_norm <= 1e-6
     if q.bias_flat:
-        cos_ma = np.where(b_zero, 1.0, 0.0)
+        cos_ma = np.where(b_zero, np.float32(1.0), np.float32(0.0))
     else:
-        cos_ma = np.clip(b_unit @ q.bias_unit, -1.0, 1.0)
-        cos_ma = np.where(b_zero, 0.0, cos_ma)
-    ma_sim = 0.5 * (cos_ma + 1.0)
+        dot_b = win_bias @ q_bias32
+        cos_ma = np.clip(dot_b / np.where(b_zero, np.float32(1.0), b_norm), -1.0, 1.0)
+        cos_ma = np.where(b_zero, np.float32(0.0), cos_ma)
+    ma_sim = np.float32(0.5) * (cos_ma + np.float32(1.0))
 
-    total_score = 100.0 * (0.45 * shape_sim + 0.15 * scale_sim + 0.25 * volume_sim + 0.15 * ma_sim)
+    total_score = np.float32(100.0) * (
+        np.float32(0.45) * shape_sim
+        + np.float32(0.15) * scale_sim
+        + np.float32(0.25) * volume_sim
+        + np.float32(0.15) * ma_sim
+    )
 
     # Exact per-stock greedy NMS (gap >= W trading days) before global merge
     survivors: list[_CandidateMatch] = []
     offset = 0
-    for series, w_close, _, _, valid_ends, eff_max_idx in batch_items:
+    for series, w_close, _, _, _, valid_ends, eff_max_idx in batch_items:
         count = len(w_close)
         s_scores = total_score[offset : offset + count]
         s_shape = shape_sim[offset : offset + count]
@@ -182,15 +193,21 @@ def _score_batch(
 
         if count <= 0:
             continue
+        if min_score_cutoff > 0.0 and float(np.max(s_scores)) < min_score_cutoff:
+            continue
+
         order = np.argsort(-s_scores, kind="mergesort")
         picked_ends: list[int] = []
         for idx in order:
+            sc = float(s_scores[idx])
+            if min_score_cutoff > 0.0 and sc < min_score_cutoff:
+                break
             cand_end = int(valid_ends[idx])
             if all(abs(cand_end - prev) >= window_size for prev in picked_ends):
                 picked_ends.append(cand_end)
                 survivors.append(
                     _CandidateMatch(
-                        score=float(s_scores[idx]),
+                        score=sc,
                         shape_sim=float(s_shape[idx]),
                         scale_sim=float(s_scale[idx]),
                         volume_sim=float(s_vol[idx]),
@@ -280,14 +297,24 @@ def _scan_and_rank(
 ) -> tuple[int, list[_CandidateMatch]]:
     scanned_windows = 0
     all_survivors: list[_CandidateMatch] = []
-    batch_items: list[tuple[StockBarSeries, np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]] = []
+    batch_items: list[
+        tuple[StockBarSeries, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]
+    ] = []
     batch_window_count = 0
+    min_score_cutoff = -1.0
 
     def _flush_batch() -> None:
-        nonlocal batch_items, batch_window_count
+        nonlocal batch_items, batch_window_count, all_survivors, min_score_cutoff
         if not batch_items:
             return
-        all_survivors.extend(_score_batch(batch_items, q, window_size, top_k))
+        all_survivors.extend(_score_batch(batch_items, q, window_size, top_k, min_score_cutoff))
+        if len(all_survivors) > top_k * 2:
+            all_survivors.sort(key=lambda m: (-m.score, m.series.ts_code, -m.end_idx))
+            all_survivors = all_survivors[:top_k]
+            min_score_cutoff = all_survivors[-1].score - 1e-3
+        elif len(all_survivors) >= top_k:
+            all_survivors.sort(key=lambda m: (-m.score, m.series.ts_code, -m.end_idx))
+            min_score_cutoff = all_survivors[top_k - 1].score - 1e-3
         batch_items = []
         batch_window_count = 0
 
@@ -342,11 +369,12 @@ def _scan_and_rank(
 
         scanned_windows += valid_count
         w_close = sliding_window_view(series.close[:win_slice_len], window_size)[mask]
-        w_vol = sliding_window_view(series.volume[:win_slice_len], window_size)[mask]
+        w_log_p = sliding_window_view(series.log_close[:win_slice_len], window_size)[mask]
+        w_log_v = sliding_window_view(series.log_vol[:win_slice_len], window_size)[mask]
         w_bias = sliding_window_view(series.ma20_bias[:win_slice_len], window_size)[mask]
         valid_ends = cand_ends[mask]
 
-        batch_items.append((series, w_close, w_vol, w_bias, valid_ends, effective_max_idx))
+        batch_items.append((series, w_close, w_log_p, w_log_v, w_bias, valid_ends, effective_max_idx))
         batch_window_count += valid_count
 
         if len(batch_items) >= BATCH_STOCKS or batch_window_count >= MAX_BATCH_WINDOWS:

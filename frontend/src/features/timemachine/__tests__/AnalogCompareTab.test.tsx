@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { TimeMachinePage } from "../TimeMachinePage";
+import { AnalogFanChart, buildAnalogFanOption } from "../AnalogFanChart";
 import { StockKLineChart } from "../../stocks/StockKLineChart";
 import { apiRequest } from "../../../shared/api/client";
 
@@ -179,5 +180,54 @@ describe("AnalogCompareTab & StockKLineChart integration", () => {
     const btn = screen.getByRole("button", { name: /找历史分身/ });
     fireEvent.click(btn);
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("builds valid ECharts candlestick option with no null slots and distinct placeholder arrays", () => {
+    const option = buildAnalogFanOption({
+      queryBars: MOCK_ANALOG_RESPONSE.query_bars,
+      matchWindowStartIdx: 0,
+      fan: MOCK_ANALOG_RESPONSE.fan,
+      cases: MOCK_ANALOG_RESPONSE.cases,
+      horizon: 5,
+      highlightedCaseId: MOCK_ANALOG_RESPONSE.cases[0].case_id,
+      isLight: false,
+    }) as {
+      series: Array<{ type: string; data: unknown[] }>;
+      tooltip: { formatter: (params: unknown) => string };
+    };
+
+    const candle = option.series.find((s) => s.type === "candlestick");
+    expect(candle).toBeTruthy();
+    expect(candle!.data.length).toBe(2 + 5);
+    // Every candlestick item must be a distinct Array (never null; ECharts mutates arrays via unshift)
+    const futureSlots = candle!.data.slice(2);
+    for (const item of futureSlots) {
+      expect(Array.isArray(item)).toBe(true);
+      expect((item as unknown[]).length).toBe(4);
+    }
+    expect(futureSlots[0]).not.toBe(futureSlots[1]);
+
+    const histTip = option.tooltip.formatter([{ dataIndex: 1, axisValueLabel: "2026-01-15" }]);
+    expect(histTip).toContain("2026-01-15");
+    expect(histTip).toContain("P50 中位");
+    const futTip = option.tooltip.formatter([{ dataIndex: 4, axisValueLabel: "+3日" }]);
+    expect(futTip).toContain("+3日");
+    expect(futTip).toContain("新易盛");
+  });
+
+  it("shows loading state in AnalogFanChart while search is pending", () => {
+    render(
+      <AnalogFanChart
+        queryBars={[]}
+        matchWindowStartIdx={0}
+        fan={{ steps: [], p25: [], p50: [], p75: [], min_vals: [], max_vals: [] }}
+        cases={[]}
+        horizon={10}
+        highlightedCaseId={null}
+        loading={true}
+      />
+    );
+    expect(screen.getByText(/正在扫描本地历史 K 线/)).toBeTruthy();
+    expect(screen.queryByText(/请选择标的并点击/)).toBeNull();
   });
 });

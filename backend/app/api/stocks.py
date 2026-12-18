@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.api.deps import AppContainer, get_container, verify_access_token
 from app.core.calendar import SHANGHAI_TZ
 from app.core.rules import normalize_ts_code
-from app.domain.models import Capability
+from app.domain.models import Capability, RealtimeQuote
 from app.market.stock_news import load_stock_news
 from app.providers.router import ProviderUnavailableError
 
@@ -61,6 +61,56 @@ async def stock_detail(ts_code: str, c: AppContainer = Depends(get_container)) -
             provider_id = q_env.provider_id
     except ProviderUnavailableError:
         pass
+    if quote is None:
+        cached_item = c.stock_list.get_cached_quote_item(canon)
+        if cached_item is not None and cached_item.get("price") is not None:
+            price_val = float(cached_item["price"])
+            chg_val = float(cached_item.get("change_pct") or 0.0)
+            pre_close = round(price_val / (1.0 + chg_val / 100.0), 4) if chg_val != -100.0 else price_val
+            raw_tt = cached_item.get("trade_time")
+            try:
+                trade_dt = datetime.fromisoformat(str(raw_tt)) if raw_tt else datetime.now(SHANGHAI_TZ)
+            except ValueError:
+                trade_dt = datetime.now(SHANGHAI_TZ)
+            quote = RealtimeQuote(
+                ts_code=canon,
+                name=str(cached_item.get("name") or (stock.name if stock else canon)),
+                price=price_val,
+                pre_close=pre_close,
+                open=price_val,
+                high=price_val,
+                low=price_val,
+                change_pct=chg_val,
+                volume=0.0,
+                amount=float(cached_item.get("amount") or 0.0),
+                turnover_rate=cached_item.get("turnover_rate"),
+                volume_ratio=cached_item.get("volume_ratio"),
+                is_limit_up=bool(cached_item.get("is_limit_up")),
+                is_limit_down=bool(cached_item.get("is_limit_down")),
+                trade_time=trade_dt,
+                trade_time_verified=bool(raw_tt),
+            )
+            provider_id = f"cache:{c.stock_list.snapshot_source}"
+    if quote is None:
+        latest_bars = await c.warehouse.query_daily_bars(canon, adjust="none", limit=1)
+        if latest_bars:
+            b = latest_bars[-1]
+            quote = RealtimeQuote(
+                ts_code=canon,
+                name=stock.name if stock else canon,
+                price=b.close,
+                pre_close=b.pre_close,
+                open=b.open,
+                high=b.high,
+                low=b.low,
+                change_pct=b.change_pct,
+                volume=b.volume,
+                amount=b.amount or 0.0,
+                turnover_rate=b.turnover_rate,
+                trade_time=datetime(b.trade_date.year, b.trade_date.month, b.trade_date.day, 15, 0, tzinfo=SHANGHAI_TZ),
+                trade_time_verified=True,
+            )
+            provider_id = "duckdb"
     if stock is None and quote is None:
         raise HTTPException(status_code=404, detail=f"Stock {canon} not found")
     return {

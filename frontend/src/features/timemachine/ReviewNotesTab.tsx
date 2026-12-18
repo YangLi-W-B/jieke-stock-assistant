@@ -233,7 +233,7 @@ export const ReviewNotesTab: React.FC = () => {
                 blindOnly ? "t-btn-primary" : "t-muted hover:t-strong"
               }`}
             >
-              仅严盲测
+              仅严格盲测
             </button>
             <button
               type="button"

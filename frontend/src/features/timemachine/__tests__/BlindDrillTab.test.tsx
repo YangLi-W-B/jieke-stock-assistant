@@ -246,4 +246,48 @@ describe("BlindDrillTab", () => {
       expect(screen.getByText(/练习模式（不计入盲测胜率）/)).toBeTruthy();
     });
   });
+
+  it("renders announcement fallback status only once and hides empty index badges", async () => {
+    mockedApi.mockImplementation(async (path: string) => {
+      if (path === "/api/timemachine/drills/scenarios") return { items: [] };
+      if (path.startsWith("/api/timemachine/stats")) {
+        return {
+          blind_only: true,
+          total_drills: 0,
+          win_count: 0,
+          win_rate: 0,
+          recent_20_win_rate: 0,
+          current_streak: 0,
+          max_streak: 0,
+          by_direction: [],
+          by_horizon: [],
+          setup_tag_stats: [],
+          accuracy_trend: [],
+        };
+      }
+      if (path === "/api/timemachine/drills/start") {
+        return {
+          ...PENDING_DRILL,
+          context: {
+            ...PENDING_DRILL.context,
+            indices: [
+              { index_code: "000001.SH", name: "上证指数", change_1d: null, change_20d: null, above_ma20: null, ma20_bias_pct: null },
+            ],
+            announcements: [],
+            announcements_status: "历史公告暂不可用，不影响 K 线与大盘复盘",
+          },
+        };
+      }
+      return {};
+    });
+
+    renderTab();
+    fireEvent.click(screen.getByRole("button", { name: /开始新题/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText("盲测标的 #A9F2")).toBeTruthy();
+    });
+    expect(screen.getAllByText("历史公告暂不可用，不影响 K 线与大盘复盘")).toHaveLength(1);
+    expect(screen.queryByText(/上证指数: 20日 --/)).toBeNull();
+  });
 });

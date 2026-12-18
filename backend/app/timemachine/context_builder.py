@@ -282,7 +282,7 @@ class HistoricalContextBuilder:
         router: DataRouter,
         calendar: TradingCalendar,
         *,
-        cninfo_timeout: float = 6.0,
+        cninfo_timeout: float = 3.0,
     ) -> None:
         self.warehouse = warehouse
         self.router = router
@@ -404,6 +404,36 @@ class HistoricalContextBuilder:
                     )[-30:]
             except Exception as exc:
                 logger.debug("On-demand index bars fetch failed for %s: %s", index_code, exc)
+
+        if len(bars) < 21:
+            proxy_fn = getattr(self.warehouse, "query_market_index_proxy", None)
+            if proxy_fn is not None:
+                try:
+                    proxy_rows = await proxy_fn(index_code, as_of_date, limit=25, min_stocks=20)
+                except Exception:
+                    proxy_rows = []
+                if len(proxy_rows) >= 21:
+                    levels: list[float] = [100.0]
+                    for _, chg in proxy_rows:
+                        levels.append(levels[-1] * (1.0 + chg / 100.0))
+                    # levels[1:] aligns 1-to-1 with proxy_rows
+                    series = levels[1:]
+                    latest_level = series[-1]
+                    change_1d = round(float(proxy_rows[-1][1]), 2)
+                    change_20d = round((latest_level / series[-21] - 1.0) * 100.0, 2)
+                    ma20 = sum(series[-20:]) / 20.0
+                    above_ma20 = latest_level >= ma20 if ma20 > 0 else None
+                    ma20_bias_pct = (
+                        round((latest_level / ma20 - 1.0) * 100.0, 2) if ma20 > 0 else None
+                    )
+                    return DrillIndexSnapshot(
+                        index_code=index_code,
+                        name=f"{index_name}(等权估)",
+                        change_1d=change_1d,
+                        change_20d=change_20d,
+                        above_ma20=above_ma20,
+                        ma20_bias_pct=ma20_bias_pct,
+                    )
 
         if not bars:
             return DrillIndexSnapshot(index_code=index_code, name=index_name)

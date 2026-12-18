@@ -1705,6 +1705,105 @@ class DuckDBWarehouse:
 
         return await asyncio.to_thread(_run)
 
+    async def load_stock_bars_for_analog_columnar(
+        self,
+    ) -> tuple[dict[str, tuple[str, str, list[str]]], dict[str, Any]]:
+        """Fast columnar fetch of all non-index daily bars + stock metadata using DuckDB fetchnumpy()."""
+        def _run() -> tuple[dict[str, tuple[str, str, list[str]]], dict[str, Any]]:
+            cur = self._conn.cursor()
+            try:
+                meta_rows = cur.execute(
+                    "SELECT ts_code, COALESCE(name, ts_code), COALESCE(industry, ''), COALESCE(concepts_json, '[]') FROM stocks"
+                ).fetchall()
+                concepts_cache: dict[str, list[str]] = {}
+                meta: dict[str, tuple[str, str, list[str]]] = {}
+                for code, name, industry, raw_cons in meta_rows:
+                    raw_str = str(raw_cons or "[]")
+                    parsed = concepts_cache.get(raw_str)
+                    if parsed is None:
+                        parsed = self._parse_concepts_json(raw_str)
+                        concepts_cache[raw_str] = parsed
+                    meta[str(code)] = (str(name or code), str(industry or ""), list(parsed))
+
+                cols = cur.execute(
+                    """
+                    SELECT
+                        b.ts_code,
+                        b.trade_date,
+                        b.open,
+                        b.high,
+                        b.low,
+                        b.close,
+                        b.volume,
+                        b.change_pct,
+                        COALESCE(NULLIF(b.adj_factor, 0), 1.0) AS adj_factor
+                    FROM daily_bars b
+                    INNER JOIN stocks s ON s.ts_code = b.ts_code
+                    WHERE b.ts_code NOT IN (
+                        '000001.SH', '399001.SZ', '399006.SZ', '000688.SH',
+                        '000300.SH', '000905.SH', '000852.SH', '899050.BJ'
+                    )
+                    ORDER BY b.ts_code ASC, b.trade_date ASC
+                    """
+                ).fetchnumpy()
+                return meta, cols
+            finally:
+                cur.close()
+
+        return await asyncio.to_thread(_run)
+
+    async def query_market_index_proxy(
+        self,
+        index_code: str,
+        as_of_date: date,
+        *,
+        limit: int = 25,
+        min_stocks: int = 20,
+    ) -> list[tuple[date, float]]:
+        """Compute an equal-weight daily average return proxy strictly <= as_of_date from local daily_bars."""
+        start_bound = as_of_date - timedelta(days=max(60, limit * 3))
+        if index_code == "000001.SH":
+            universe_clause = "AND s.exchange = 'SH'"
+        elif index_code == "399006.SZ":
+            universe_clause = "AND s.board = 'CHINEXT'"
+        else:
+            universe_clause = ""
+
+        def _run() -> list[tuple[date, float]]:
+            cur = self._conn.cursor()
+            try:
+                rows = cur.execute(
+                    f"""
+                    SELECT b.trade_date, AVG(b.change_pct) AS avg_chg, COUNT(*) AS cnt
+                    FROM daily_bars b
+                    INNER JOIN stocks s ON s.ts_code = b.ts_code
+                    WHERE b.trade_date >= ? AND b.trade_date <= ?
+                      AND b.change_pct IS NOT NULL
+                      AND b.change_pct BETWEEN -30.0 AND 30.0
+                      AND b.ts_code NOT IN (
+                          '000001.SH', '399001.SZ', '399006.SZ', '000688.SH',
+                          '000300.SH', '000905.SH', '000852.SH', '899050.BJ'
+                      )
+                      {universe_clause}
+                    GROUP BY b.trade_date
+                    HAVING COUNT(*) >= ?
+                    ORDER BY b.trade_date DESC
+                    LIMIT ?
+                    """,
+                    [start_bound, as_of_date, int(min_stocks), int(limit)],
+                ).fetchall()
+                out = [
+                    (r[0], float(r[1]))
+                    for r in rows
+                    if r[0] is not None and r[1] is not None and math.isfinite(float(r[1]))
+                ]
+                out.reverse()
+                return out
+            finally:
+                cur.close()
+
+        return await asyncio.to_thread(_run)
+
     async def get_market_day_breadth(self, as_of_date: date) -> dict[str, Any]:
         def _run() -> dict[str, Any]:
             cur = self._conn.cursor()

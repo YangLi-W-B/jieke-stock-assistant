@@ -28,6 +28,8 @@ _ENV_ALLOWLIST = {
     "WINDIR",
     "COMSPEC",
     "PATHEXT",
+    "PROCESSOR_ARCHITECTURE",
+    "PROCESSOR_ARCHITEW6432",
     "TEMP",
     "TMP",
     "HOME",

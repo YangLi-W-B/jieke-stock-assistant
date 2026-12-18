@@ -61,6 +61,18 @@ export const AnalogCompareTab: React.FC<Props> = ({ initialCode }) => {
   const [coachRes, setCoachRes] = useState<CoachExplainResponse | null>(null);
   const [coachNotice, setCoachNotice] = useState("");
   const autoRanCodeRef = useRef<string | null>(null);
+  const stockBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showDropdown) return;
+    const handleOutside = (ev: MouseEvent) => {
+      if (stockBoxRef.current && !stockBoxRef.current.contains(ev.target as Node)) {
+        setShowDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [showDropdown]);
 
   const scopesQuery = useQuery({
     queryKey: ["timemachine", "scopes"],
@@ -92,7 +104,9 @@ export const AnalogCompareTab: React.FC<Props> = ({ initialCode }) => {
   });
 
   const runSearch = (codeOverride?: string) => {
-    const code = (codeOverride ?? selectedCode ?? stockInput).trim();
+    setShowDropdown(false);
+    const raw = (codeOverride ?? selectedCode ?? stockInput).trim();
+    const code = raw.split(/\s+/)[0] ?? "";
     if (!code) {
       setErrorMsg("请先输入或选择股票代码");
       return;
@@ -200,23 +214,23 @@ export const AnalogCompareTab: React.FC<Props> = ({ initialCode }) => {
     <div className="space-y-3">
       {/* Control Bar */}
       <div className="t-card p-3 flex flex-wrap items-center gap-2 text-xs">
-        <div className="relative min-w-[200px] flex-1 max-w-[260px]">
+        <div ref={stockBoxRef} className="relative min-w-[200px] flex-1 max-w-[260px]">
           <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg t-input">
             <Search className="w-3.5 h-3.5 t-muted shrink-0" />
             <input
               aria-label="搜索股票代码或名称"
               value={stockInput}
-              onFocus={() => setShowDropdown(true)}
-              onBlur={() => setTimeout(() => setShowDropdown(false), 180)}
               onChange={(e) => {
                 setStockInput(e.target.value);
                 setSelectedCode(e.target.value.trim());
                 setShowDropdown(true);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (e.key === "Escape") {
                   setShowDropdown(false);
-                  runSearch(stockInput.trim());
+                } else if (e.key === "Enter") {
+                  setShowDropdown(false);
+                  runSearch(selectedCode || stockInput.trim());
                 }
               }}
               placeholder="输入代码/名称如 300308.SZ"
@@ -225,8 +239,8 @@ export const AnalogCompareTab: React.FC<Props> = ({ initialCode }) => {
           </div>
           {showDropdown && (stockSuggestQuery.data?.items?.length ?? 0) > 0 && (
             <div
-              className="absolute left-0 right-0 top-full mt-1 z-30 t-card p-1 max-h-56 overflow-y-auto shadow-lg"
-              style={{ background: "var(--t-surface)" }}
+              className="absolute left-0 right-0 top-full mt-1 z-40 t-card p-1 max-h-48 overflow-y-auto shadow-xl"
+              style={{ background: "var(--t-surface)", borderColor: "var(--t-border-strong)" }}
             >
               {stockSuggestQuery.data!.items.map((item) => (
                 <button
@@ -436,6 +450,7 @@ export const AnalogCompareTab: React.FC<Props> = ({ initialCode }) => {
               cases={result?.cases ?? []}
               horizon={result?.horizon ?? horizon}
               highlightedCaseId={highlightedCaseId}
+              loading={searchMutation.isPending}
             />
 
             {highlightedCase && (

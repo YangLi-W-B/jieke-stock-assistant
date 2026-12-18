@@ -146,7 +146,7 @@ export const DrillChart: React.FC<Props> = ({
       },
       axisPointer: { link: [{ xAxisIndex: "all" }] },
       legend: {
-        top: 2,
+        top: 4,
         left: 8,
         textStyle: { color: axisText, fontSize: 10 },
         itemWidth: 10,
@@ -154,8 +154,8 @@ export const DrillChart: React.FC<Props> = ({
         data: revealed ? ["MA5", "MA10", "MA20", "历史分身 P50"] : ["MA5", "MA10", "MA20"],
       },
       grid: [
-        { left: 52, right: 24, top: 30, height: "58%" },
-        { left: 52, right: 24, top: "75%", height: "17%" },
+        { left: 54, right: 24, top: 38, height: "54%" },
+        { left: 54, right: 24, top: "71%", height: "16%" },
       ],
       xAxis: [
         {
@@ -172,7 +172,7 @@ export const DrillChart: React.FC<Props> = ({
           data: labels,
           boundaryGap: true,
           axisLine: { lineStyle: { color: splitLine } },
-          axisLabel: { color: axisText, fontSize: 10 },
+          axisLabel: { color: axisText, fontSize: 10, margin: 8 },
         },
       ],
       yAxis: [
@@ -223,6 +223,7 @@ export const DrillChart: React.FC<Props> = ({
               color: axisText,
               fontSize: 10,
               position: "insideEndTop",
+              distance: 4,
             },
             lineStyle: { color: "#e8b959", type: "dashed", width: 1.4 },
             data: [{ xAxis: t0Label }],

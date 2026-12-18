@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from datetime import date
-from typing import Optional
+from datetime import date, datetime
+from typing import Any, Optional
 
 import numpy as np
 
@@ -14,7 +14,7 @@ MIN_STOCK_VALID_BARS = 25
 
 @dataclass(slots=True)
 class StockBarSeries:
-    """Contiguous qfq-adjusted float32 bar series and precomputed MA20 bias for one stock."""
+    """Contiguous qfq-adjusted float32 bar series and precomputed features for one stock."""
 
     ts_code: str
     name: str
@@ -28,6 +28,8 @@ class StockBarSeries:
     volume: np.ndarray
     change_pct: np.ndarray
     ma20_bias: np.ndarray
+    log_close: np.ndarray
+    log_vol: np.ndarray
 
 
 @dataclass(slots=True)
@@ -77,28 +79,36 @@ def _compute_ma20_bias(qfq_close: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(bias, dtype=np.float32)
 
 
-def _build_stock_series(
+def _to_float64_array(arr: Any, default_fill: float = np.nan) -> np.ndarray:
+    if isinstance(arr, np.ma.MaskedArray):
+        return np.asarray(arr.filled(default_fill), dtype=np.float64)
+    return np.asarray(arr, dtype=np.float64)
+
+
+def _to_date_list(arr: Any) -> list[date]:
+    if isinstance(arr, np.ma.MaskedArray):
+        arr = arr.filled(None)
+    if isinstance(arr, np.ndarray) and np.issubdtype(arr.dtype, np.datetime64):
+        # Convert datetime64 -> datetime64[D] -> python date objects in C via .tolist()
+        raw_list = arr.astype("datetime64[D]").tolist()
+        return [d.date() if isinstance(d, datetime) else d for d in raw_list]
+    return [d.date() if isinstance(d, datetime) else d for d in list(arr)]
+
+
+def _build_stock_series_arrays(
     ts_code: str,
     name: str,
     industry: str,
     concepts: list[str],
     dates: list[date],
-    opens: list[float],
-    highs: list[float],
-    lows: list[float],
-    closes: list[float],
-    volumes: list[float],
-    change_pcts: list[float],
-    adj_factors: list[float],
+    open_arr: np.ndarray,
+    high_arr: np.ndarray,
+    low_arr: np.ndarray,
+    close_arr: np.ndarray,
+    vol_arr: np.ndarray,
+    chg_arr: np.ndarray,
+    adj_arr: np.ndarray,
 ) -> Optional[StockBarSeries]:
-    open_arr = np.asarray(opens, dtype=np.float64)
-    high_arr = np.asarray(highs, dtype=np.float64)
-    low_arr = np.asarray(lows, dtype=np.float64)
-    close_arr = np.asarray(closes, dtype=np.float64)
-    vol_arr = np.asarray(volumes, dtype=np.float64)
-    chg_arr = np.asarray(change_pcts, dtype=np.float64)
-    adj_arr = np.asarray(adj_factors, dtype=np.float64)
-
     valid_ohlc = (
         np.isfinite(open_arr)
         & np.isfinite(high_arr)
@@ -127,6 +137,13 @@ def _build_stock_series(
     ma20_bias = _compute_ma20_bias(qfq_close)
     chg_clean = np.where(np.isfinite(chg_arr), chg_arr, 0.0)
 
+    valid_close = np.isfinite(qfq_close) & (qfq_close > 0.0)
+    safe_close = np.where(valid_close, qfq_close, 1.0)
+    log_close = np.where(valid_close, np.log(safe_close), 0.0)
+
+    vol_pos = np.where(np.isfinite(vol_arr) & (vol_arr > 0.0), vol_arr, 0.0)
+    log_vol = np.log1p(vol_pos)
+
     return StockBarSeries(
         ts_code=ts_code,
         name=name,
@@ -140,6 +157,38 @@ def _build_stock_series(
         volume=np.ascontiguousarray(vol_arr, dtype=np.float32),
         change_pct=np.ascontiguousarray(chg_clean, dtype=np.float32),
         ma20_bias=ma20_bias,
+        log_close=np.ascontiguousarray(log_close, dtype=np.float32),
+        log_vol=np.ascontiguousarray(log_vol, dtype=np.float32),
+    )
+
+
+def _build_stock_series(
+    ts_code: str,
+    name: str,
+    industry: str,
+    concepts: list[str],
+    dates: list[date],
+    opens: list[float],
+    highs: list[float],
+    lows: list[float],
+    closes: list[float],
+    volumes: list[float],
+    change_pcts: list[float],
+    adj_factors: list[float],
+) -> Optional[StockBarSeries]:
+    return _build_stock_series_arrays(
+        ts_code,
+        name,
+        industry,
+        concepts,
+        dates,
+        np.asarray(opens, dtype=np.float64),
+        np.asarray(highs, dtype=np.float64),
+        np.asarray(lows, dtype=np.float64),
+        np.asarray(closes, dtype=np.float64),
+        np.asarray(volumes, dtype=np.float64),
+        np.asarray(change_pcts, dtype=np.float64),
+        np.asarray(adj_factors, dtype=np.float64),
     )
 
 
@@ -159,10 +208,66 @@ class KlineFeatureCache:
             watermark = await self._warehouse.get_daily_bars_watermark()
             if self._snapshot is not None and self._snapshot.watermark == watermark:
                 return self._snapshot
-            rows = await self._warehouse.load_stock_bars_for_analog()
-            snapshot = await asyncio.to_thread(self._build_snapshot, watermark, rows)
+            columnar_fn = getattr(self._warehouse, "load_stock_bars_for_analog_columnar", None)
+            if columnar_fn is not None:
+                meta, cols = await columnar_fn()
+                snapshot = await asyncio.to_thread(self._build_snapshot_columnar, watermark, meta, cols)
+            else:
+                rows = await self._warehouse.load_stock_bars_for_analog()
+                snapshot = await asyncio.to_thread(self._build_snapshot, watermark, rows)
             self._snapshot = snapshot
             return snapshot
+
+    @staticmethod
+    def _build_snapshot_columnar(
+        watermark: tuple[int, Optional[date]],
+        meta: dict[str, tuple[str, str, list[str]]],
+        cols: dict[str, Any],
+    ) -> FeatureCacheSnapshot:
+        series: dict[str, StockBarSeries] = {}
+        total_bars = 0
+        codes = cols.get("ts_code")
+        if codes is None or len(codes) == 0:
+            return FeatureCacheSnapshot(watermark=watermark, series=series, total_bars=0)
+
+        n = len(codes)
+        all_dates = _to_date_list(cols["trade_date"])
+        open_all = _to_float64_array(cols["open"], 0.0)
+        high_all = _to_float64_array(cols["high"], 0.0)
+        low_all = _to_float64_array(cols["low"], 0.0)
+        close_all = _to_float64_array(cols["close"], 0.0)
+        vol_all = _to_float64_array(cols["volume"], 0.0)
+        chg_all = _to_float64_array(cols["change_pct"], 0.0)
+        adj_all = _to_float64_array(cols["adj_factor"], 1.0)
+
+        boundaries = np.flatnonzero(codes[1:] != codes[:-1]) + 1
+        starts = np.concatenate(([0], boundaries))
+        ends = np.concatenate((boundaries, [n]))
+
+        for s_idx, e_idx in zip(starts.tolist(), ends.tolist()):
+            if (e_idx - s_idx) < MIN_STOCK_VALID_BARS:
+                continue
+            code = str(codes[s_idx])
+            name, industry, concepts = meta.get(code, (code, "", []))
+            built = _build_stock_series_arrays(
+                code,
+                name,
+                industry,
+                list(concepts),
+                all_dates[s_idx:e_idx],
+                open_all[s_idx:e_idx],
+                high_all[s_idx:e_idx],
+                low_all[s_idx:e_idx],
+                close_all[s_idx:e_idx],
+                vol_all[s_idx:e_idx],
+                chg_all[s_idx:e_idx],
+                adj_all[s_idx:e_idx],
+            )
+            if built is not None:
+                series[code] = built
+                total_bars += len(built.dates)
+
+        return FeatureCacheSnapshot(watermark=watermark, series=series, total_bars=total_bars)
 
     @staticmethod
     def _build_snapshot(

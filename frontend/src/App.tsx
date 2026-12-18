@@ -15,6 +15,7 @@ import { SchedulerPage } from "./features/scheduler/SchedulerPage";
 import { ChatPage } from "./features/chat/ChatPage";
 import { FloatingCopilot } from "./features/chat/FloatingCopilot";
 import { SettingsPage } from "./features/settings/SettingsPage";
+import { ErrorBoundary } from "./shared/ui/ErrorBoundary";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -34,19 +35,21 @@ export const App: React.FC = () => (
   <QueryClientProvider client={queryClient}>
     <BrowserRouter>
       <AppShell>
-        <Routes>
-          <Route path="/" element={<MarketOverviewPage />} />
-          <Route path="/stocks" element={<StockListPage />} />
-          <Route path="/lhb" element={<LhbPage />} />
-          <Route path="/screener" element={<ScreenerPage />} />
-          <Route path="/backtest" element={<BacktestPage />} />
-          <Route path="/timemachine" element={<TimeMachinePage />} />
-          <Route path="/chat" element={<ChatPage />} />
-          <Route path="/agents" element={<AgentStudioPage />} />
-          <Route path="/workflow" element={<WorkflowPage />} />
-          <Route path="/scheduler" element={<SchedulerPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-        </Routes>
+        <ErrorBoundary>
+          <Routes>
+            <Route path="/" element={<MarketOverviewPage />} />
+            <Route path="/stocks" element={<StockListPage />} />
+            <Route path="/lhb" element={<LhbPage />} />
+            <Route path="/screener" element={<ScreenerPage />} />
+            <Route path="/backtest" element={<BacktestPage />} />
+            <Route path="/timemachine" element={<TimeMachinePage />} />
+            <Route path="/chat" element={<ChatPage />} />
+            <Route path="/agents" element={<AgentStudioPage />} />
+            <Route path="/workflow" element={<WorkflowPage />} />
+            <Route path="/scheduler" element={<SchedulerPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Routes>
+        </ErrorBoundary>
       </AppShell>
       <RoutedStockDrawer />
       <FloatingCopilot />

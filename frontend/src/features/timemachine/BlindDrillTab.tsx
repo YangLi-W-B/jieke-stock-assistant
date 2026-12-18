@@ -277,7 +277,7 @@ export const BlindDrillTab: React.FC = () => {
           <div className="ml-auto flex items-center gap-2 text-[11px] px-2.5 py-1 rounded-lg t-subtle">
             <Flame className="w-3.5 h-3.5" style={{ color: "#e8b959" }} />
             <span className="t-muted">
-              严盲测连胜 <strong className="t-strong mono">{stats.current_streak}</strong>
+              严格盲测连胜 <strong className="t-strong mono">{stats.current_streak}</strong>
             </span>
             <span className="t-muted">·</span>
             <span className="t-muted">
@@ -428,20 +428,26 @@ export const BlindDrillTab: React.FC = () => {
                 {/* Market Breadth & Indices */}
                 <div className="p-2.5 rounded-lg t-subtle space-y-1.5">
                   <div className="font-medium t-strong">同期大盘与市场水温</div>
-                  {drill.context.indices.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {drill.context.indices.map((idx) => (
-                        <span key={idx.index_code} className="t-badge text-[11px] mono">
-                          {idx.name}: 20日 {formatPct(idx.change_20d)}{" "}
-                          {idx.above_ma20 === true
-                            ? "(MA20上方)"
-                            : idx.above_ma20 === false
-                            ? "(MA20下方)"
-                            : ""}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  {(() => {
+                    const validIndices = drill.context.indices.filter(
+                      (idx) => idx.change_20d != null || idx.change_1d != null
+                    );
+                    if (validIndices.length === 0) return null;
+                    return (
+                      <div className="flex flex-wrap gap-2">
+                        {validIndices.map((idx) => (
+                          <span key={idx.index_code} className="t-badge text-[11px] mono">
+                            {idx.name}: 20日 {formatPct(idx.change_20d)}{" "}
+                            {idx.above_ma20 === true
+                              ? "(MA20上方)"
+                              : idx.above_ma20 === false
+                              ? "(MA20下方)"
+                              : ""}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
                   <div className="flex flex-wrap items-center gap-3 text-[11px] t-muted mono">
                     <span>
                       涨/跌 {drill.context.market_breadth.up_count}/{drill.context.market_breadth.down_count}
@@ -463,9 +469,10 @@ export const BlindDrillTab: React.FC = () => {
                     <span className="font-medium t-strong">
                       巨潮真实历史公告 ({drill.context.announcements.length})
                     </span>
-                    {drill.context.announcements_status !== "ok" && (
-                      <span className="text-[11px] t-muted">{drill.context.announcements_status}</span>
-                    )}
+                    {drill.context.announcements.length > 0 &&
+                      drill.context.announcements_status !== "ok" && (
+                        <span className="text-[11px] t-muted">{drill.context.announcements_status}</span>
+                      )}
                   </div>
                   {drill.context.announcements.length === 0 ? (
                     <div className="text-[11px] t-muted t-subtle px-2.5 py-2 rounded">

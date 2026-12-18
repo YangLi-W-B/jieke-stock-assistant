@@ -19,7 +19,7 @@ from app.timemachine.models import AnalogScope, ScopeCatalogResponse
 logger = logging.getLogger(__name__)
 
 MIN_PEERS_WITH_BARS = 5
-UPSTREAM_TIMEOUT_SECONDS = 5.0
+UPSTREAM_TIMEOUT_SECONDS = 2.5
 MAX_CONCEPTS_PER_STOCK = 3
 MAX_UPSTREAM_PEERS = 80
 
@@ -129,6 +129,9 @@ async def _fetch_stock_industry_em(canon: str) -> str:
             ind = str(d.get("f127") or "").strip()
             if ind and ind != "-":
                 return ind
+    except (httpx.ConnectError, httpx.TimeoutException):
+        # Upstream host unreachable/timed out; avoid burning another timeout via akshare on the same host
+        return ""
     except Exception:
         pass
 
@@ -145,6 +148,9 @@ async def _fetch_stock_industry_em(canon: str) -> str:
                     val = str(row.get("value") or "").strip()
                     if val and val != "-":
                         return val
+    except (httpx.ConnectError, httpx.TimeoutException):
+        # Upstream host unreachable/timed out; avoid burning another timeout via akshare on the same host
+        return ""
     except Exception:
         pass
     return ""

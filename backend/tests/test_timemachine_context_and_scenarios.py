@@ -508,3 +508,65 @@ async def test_cninfo_provider_passes_custom_sedate_and_preserves_default() -> N
         assert captured_sedates[-1] == expected_default
     finally:
         await provider.aclose()
+
+
+@pytest.mark.asyncio
+async def test_context_builder_falls_back_to_local_equal_weight_index_proxy(tmp_path: Path) -> None:
+    cal = TradingCalendar()
+    warehouse = DuckDBWarehouse(tmp_path / "duck_proxy.db", calendar=cal)
+    warehouse.init_schema()
+    sqlite = SQLiteStore(tmp_path / "app_proxy.db", SecretBox("sec"))
+    await sqlite.init_db()
+
+    days = _make_trading_days(date(2024, 3, 1), 25)
+    as_of_date = days[-1]
+
+    # Seed 22 SH stocks + 22 ChiNext stocks with +0.5% daily returns (zero index bars for 000001.SH / 399006.SZ)
+    stocks = [
+        Stock(ts_code=f"600{i:03d}.SH", symbol=f"600{i:03d}", name=f"沪股{i}", exchange="SH", board="MAIN")
+        for i in range(1, 23)
+    ] + [
+        Stock(ts_code=f"300{i:03d}.SZ", symbol=f"300{i:03d}", name=f"创股{i}", exchange="SZ", board="CHINEXT")
+        for i in range(1, 23)
+    ]
+    await warehouse.upsert_stocks(stocks)
+
+    bars: list[DailyBar] = []
+    for st in stocks:
+        price = 10.0
+        for d in days:
+            nxt = round(price * 1.005, 4)
+            bars.append(
+                DailyBar(
+                    ts_code=st.ts_code,
+                    trade_date=d,
+                    open=price,
+                    high=nxt,
+                    low=price,
+                    close=nxt,
+                    pre_close=price,
+                    change_pct=0.5,
+                    volume=100_000.0,
+                )
+            )
+            price = nxt
+    await warehouse.upsert_daily_bars(bars)
+
+    failing_prov = _MockAnnouncementsAndBarsProvider(
+        fail_announcements=RuntimeError("offline"),
+        fail_bars=RuntimeError("offline"),
+    )
+    router = DataRouter({failing_prov.provider_id: failing_prov}, sqlite)
+    builder = HistoricalContextBuilder(warehouse, router, cal, cninfo_timeout=1.0)
+    try:
+        pack = await builder.build("600001.SH", "沪股1", as_of_date, days)
+        assert len(pack.indices) == 2
+        for idx in pack.indices:
+            assert "等权估" in idx.name
+            assert idx.change_1d == pytest.approx(0.5, abs=0.05)
+            assert idx.change_20d is not None and idx.change_20d > 9.0
+            assert idx.above_ma20 is True
+    finally:
+        warehouse.close()
+        await sqlite.close()
+
