@@ -16,19 +16,22 @@
 
 ## 界面预览
 
-### 1. A 股盘面驾驶舱（6 大核心指数 + 涨跌广度 + AI 脉搏 + 板块热力图）
+### 1. A 股盘面驾驶舱（4-Tab 机构级架构 · 6 大核心指数 · AI 脉搏与主力资金动向 · 板块热力）
 ![A 股盘面驾驶舱](docs/screenshots/market-overview.png)
 
-### 2. Agent 工作室（`1 + 3 + 6` 预置专家编组 · 经典交易著作流派 · 25 个确定性工具）
+### 2. K 线时光机（0-Token 历史相似分身检索 · 概率扇形图 · 零前视盲测复盘）
+![K 线时光机](docs/screenshots/timemachine.png)
+
+### 3. Agent 工作室（`1 + 3 + 6` 预置专家编组 · 经典交易著作流派 · 25 个确定性工具）
 ![Agent 工作室](docs/screenshots/agent-studio.png)
 
-### 3. 个股深度研究工作台（前复权 K 线 + 5 页签财务/筹码/龙虎榜/AI 研报）
+### 4. 个股深度研究工作台（前复权 K 线 + 5 页签财务/筹码/龙虎榜/AI 研报 · 一键找历史分身）
 ![个股深度研究工作台](docs/screenshots/stock-workbench.png)
 
-### 4. 单快照多风格并行会诊与投委会「短线作战卡」
+### 5. 单快照多风格并行会诊与投委会「短线作战卡」
 ![多风格并行会诊作战卡](docs/screenshots/multi-style-panel.png)
 
-### 5. React Flow 可视化 DAG 投研工作流画布（多空辩论 + 条件分叉 + 研报归档）
+### 6. React Flow 可视化 DAG 投研工作流画布（多空辩论 + 条件分叉 + 研报归档）
 ![可视化 DAG 投研工作流](docs/screenshots/workflow-canvas.png)
 
 ---
