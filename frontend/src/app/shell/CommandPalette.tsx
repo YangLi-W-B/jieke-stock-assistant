@@ -34,7 +34,7 @@ export const CommandPalette: React.FC = () => {
   if (!cmdOpen) return null;
 
   const quickNav = [
-    { label: "前往 · 大盘概览", action: () => navigate("/") },
+    { label: "前往 · 盘面驾驶舱", action: () => navigate("/") },
     { label: "前往 · 股票列表", action: () => navigate("/stocks") },
     { label: "前往 · 龙虎榜", action: () => navigate("/lhb") },
     { label: "前往 · 策略选股", action: () => navigate("/screener") },
@@ -89,7 +89,8 @@ export const CommandPalette: React.FC = () => {
                   <span>
                     <strong className="t-strong">{s.name}</strong>{" "}
                     <span className="t-muted mono ml-1">
-                      {s.ts_code} · {s.industry}
+                      {s.ts_code}
+                      {s.industry ? ` · ${s.industry}` : ""}
                     </span>
                   </span>
                   <span

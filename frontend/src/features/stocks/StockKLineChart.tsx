@@ -248,8 +248,10 @@ export const StockKLineChart: React.FC<Props> = ({
           正在载入行情走势...
         </div>
       ) : isEmpty ? (
-        <div className="h-[260px] flex items-center justify-center text-xs t-muted t-subtle">
-          暂无{period === "daily" ? "日线" : "分时"}数据，可在系统设置中回填历史日线或切换行情源
+        <div className="h-[260px] flex items-center justify-center text-xs t-muted t-subtle px-4 text-center">
+          {period === "daily"
+            ? "暂无历史日线数据，可在系统设置中回填历史日线"
+            : "盘后/非交易时段或当前行情源暂未返回今日分时数据，可切换「日 K」查看走势"}
         </div>
       ) : (
         <EChartBox option={period === "daily" ? dailyOption : intradayOption} height={275} />

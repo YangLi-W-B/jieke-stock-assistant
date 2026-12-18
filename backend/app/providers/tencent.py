@@ -293,6 +293,8 @@ class TencentQuoteProvider(BaseDataProvider):
             limit_up = limit_up or calc_up
             limit_down = limit_down or calc_dn
 
+        # STAR board (688/689) quotes report volume directly in shares, whereas main/ChiNext report lots (x100)
+        vol_multiplier = 1.0 if canon.startswith(("688", "689")) else 100.0
         return RealtimeQuote(
             ts_code=canon,
             name=name,
@@ -304,7 +306,7 @@ class TencentQuoteProvider(BaseDataProvider):
             high=high,
             low=low,
             change_pct=change_pct,
-            volume=vol_lots * 100.0,
+            volume=vol_lots * vol_multiplier,
             amount=amount_yuan,
             turnover_rate=turnover,
             volume_ratio=vol_ratio,

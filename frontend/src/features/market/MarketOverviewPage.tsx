@@ -1,7 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { LayoutGrid, RefreshCw, Rows3 } from "lucide-react";
+import {
+  BarChart3,
+  Coins,
+  Grid2x2,
+  LayoutDashboard,
+  LayoutGrid,
+  RefreshCw,
+  Rows3,
+} from "lucide-react";
 import { apiRequest } from "../../shared/api/client";
 import { wsClient } from "../../shared/api/wsClient";
 import { useUiStore } from "../../shared/store/useUiStore";
@@ -15,7 +23,6 @@ import type {
   SectorRotationResponse,
   WatchlistItem,
 } from "../../shared/types/domain";
-import { DegradedBanner } from "../../shared/ui/DegradedBanner";
 import { MarketTape } from "./MarketTape";
 import { AiRibbon } from "./AiRibbon";
 import { SectorHeatmap } from "./SectorHeatmap";
@@ -25,12 +32,36 @@ import { LimitUpLadder } from "./LimitUpLadder";
 import { WatchlistCard } from "./WatchlistCard";
 import { AnomalyFeedCard } from "../anomalies/AnomalyFeedCard";
 
+type MarketTabId = "overview" | "sectors" | "rotation" | "etf";
+
+const MARKET_TABS: Array<{ id: MarketTabId; label: string; icon: React.FC<{ className?: string }> }> = [
+  { id: "overview", label: "盘面总览", icon: LayoutDashboard },
+  { id: "sectors", label: "全量板块", icon: Grid2x2 },
+  { id: "rotation", label: "轮动矩阵", icon: BarChart3 },
+  { id: "etf", label: "资金与 ETF", icon: Coins },
+];
+
 export const MarketOverviewPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const layout = useUiStore((s) => s.layout);
   const setLayout = useUiStore((s) => s.setLayout);
 
+  const rawTab = searchParams.get("tab");
+  const activeTab: MarketTabId =
+    rawTab === "sectors" || rawTab === "rotation" || rawTab === "etf" || rawTab === "overview"
+      ? rawTab
+      : "overview";
+
+  const setActiveTab = (tab: MarketTabId) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === "overview") next.delete("tab");
+    else next.set("tab", tab);
+    setSearchParams(next, { replace: true });
+  };
+
   const [sectorType, setSectorType] = useState<"CONCEPT" | "INDUSTRY">("CONCEPT");
+  const [rotationDays, setRotationDays] = useState<number>(5);
   const [liveOverview, setLiveOverview] = useState<MarketOverview | null>(null);
   const [liveQuotes, setLiveQuotes] = useState<Record<string, RealtimeQuote>>({});
   const forceRefreshRef = React.useRef(false);
@@ -53,8 +84,11 @@ export const MarketOverviewPage: React.FC = () => {
   });
 
   const rotationQuery = useQuery({
-    queryKey: ["market", "rotation", sectorType],
-    queryFn: () => apiRequest<SectorRotationResponse>(`/api/market/rotation?type=${sectorType}&days=5`),
+    queryKey: ["market", "rotation", sectorType, rotationDays],
+    queryFn: () =>
+      apiRequest<SectorRotationResponse>(
+        `/api/market/rotation?type=${sectorType}&days=${rotationDays}`
+      ),
     refetchInterval: 60_000,
   });
 
@@ -122,12 +156,6 @@ export const MarketOverviewPage: React.FC = () => {
   const limitUps = limitUpQuery.data?.data ?? [];
   const fundFlow = fundFlowQuery.data?.data ?? null;
 
-  const degradedReasons = [
-    overviewQuery.data?.is_degraded ? overviewQuery.data.degraded_reason : null,
-    sectorsQuery.data?.is_degraded ? sectorsQuery.data.degraded_reason : null,
-    fundFlowQuery.data?.is_degraded ? fundFlowQuery.data.degraded_reason : null,
-    limitUpQuery.data?.is_degraded ? limitUpQuery.data.degraded_reason : null,
-  ].filter(Boolean) as string[];
   const isDegraded =
     Boolean(overviewQuery.data?.is_degraded) ||
     Boolean(sectorsQuery.data?.is_degraded) ||
@@ -150,37 +178,77 @@ export const MarketOverviewPage: React.FC = () => {
 
   return (
     <div className={layout === "compact" ? "space-y-3" : "space-y-4"}>
-      {/* Top utility header */}
+      {/* Top utility header + 4-Tab switcher */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-[15px] font-semibold t-strong">A 股盘面驾驶舱</h1>
-          <p className="text-[11px] t-muted">
-            实时追踪大盘脉搏、板块轮动、主力资金与自选标的
-          </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <div>
+            <h1 className="text-[15px] font-semibold t-strong">A 股盘面驾驶舱</h1>
+            <p className="text-[11px] t-muted">
+              首页聚焦核心盘面，全量板块、轮动与 ETF 可按标签页深入浏览
+            </p>
+          </div>
+
+          <div
+            className="flex flex-wrap items-center gap-0.5 p-0.5 rounded-lg"
+            style={{ background: "var(--t-elevated)" }}
+          >
+            {MARKET_TABS.map((t) => {
+              const Icon = t.icon;
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition ${
+                    active ? "t-btn-primary" : "t-muted hover:t-strong"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-0.5 p-0.5 rounded-lg" style={{ background: "var(--t-elevated)" }}>
+          {isDegraded && (
             <button
-              onClick={() => setLayout("compact")}
-              className={`px-2 py-1 rounded-md text-[11px] flex items-center gap-1 transition ${
-                layout === "compact" ? "t-btn-primary" : "t-muted hover:t-strong"
-              }`}
+              type="button"
+              onClick={() => navigate("/settings?tab=providers")}
+              className="t-badge-warn px-2 py-1 rounded-md text-[11px] hover:opacity-85 transition"
+              title="部分实时通道处于备用或归档状态，点击前往数据源设置"
             >
-              <Rows3 className="w-3.5 h-3.5" />
-              <span>紧凑盯盘</span>
+              备用缓存中
             </button>
-            <button
-              onClick={() => setLayout("editorial")}
-              className={`px-2 py-1 rounded-md text-[11px] flex items-center gap-1 transition ${
-                layout === "editorial" ? "t-btn-primary" : "t-muted hover:t-strong"
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>舒展阅读</span>
-            </button>
-          </div>
+          )}
+          {activeTab === "overview" && (
+            <div className="flex items-center gap-0.5 p-0.5 rounded-lg" style={{ background: "var(--t-elevated)" }}>
+              <button
+                type="button"
+                onClick={() => setLayout("compact")}
+                className={`px-2 py-1 rounded-md text-[11px] flex items-center gap-1 transition ${
+                  layout === "compact" ? "t-btn-primary" : "t-muted hover:t-strong"
+                }`}
+              >
+                <Rows3 className="w-3.5 h-3.5" />
+                <span>紧凑盯盘</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLayout("editorial")}
+                className={`px-2 py-1 rounded-md text-[11px] flex items-center gap-1 transition ${
+                  layout === "editorial" ? "t-btn-primary" : "t-muted hover:t-strong"
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>舒展阅读</span>
+              </button>
+            </div>
+          )}
           <button
+            type="button"
             onClick={handleRefreshAll}
             className="t-btn-soft px-2.5 py-1.5 text-xs flex items-center gap-1.5"
             title="立即刷新盘面数据"
@@ -191,82 +259,139 @@ export const MarketOverviewPage: React.FC = () => {
         </div>
       </div>
 
-      <DegradedBanner
-        isDegraded={isDegraded}
-        reason={degradedReasons[0] ?? null}
-        onOpenSettings={() => navigate("/settings?tab=providers")}
-      />
+      {/* Persistent compact index tape */}
+      <MarketTape overview={overview} layout={activeTab === "overview" ? layout : "compact"} loading={overviewQuery.isLoading} />
 
-      <MarketTape overview={overview} layout={layout} loading={overviewQuery.isLoading} />
-
-      <AiRibbon overview={overview} sectors={sectors} sectorStatus={sectorsQuery.data?.market_status} />
-
-      {layout === "compact" ? (
+      {activeTab === "overview" && (
         <>
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+          <AiRibbon
+            overview={overview}
+            sectors={sectors}
+            fundFlow={fundFlow}
+            sectorStatus={sectorsQuery.data?.market_status}
+            defaultExpanded={true}
+          />
+
+          {/* Priority Trader Strip: My Watchlist + Intraday Anomalies directly under Index & AI Pulse */}
+          <div className={`grid grid-cols-1 xl:grid-cols-12 ${layout === "compact" ? "gap-3" : "gap-4"}`}>
             <div className="xl:col-span-7">
+              <WatchlistCard
+                groups={watchlistQuery.data?.groups ?? ["核心主线", "打板观察", "波段持仓"]}
+                items={watchlistQuery.data?.items ?? []}
+                liveQuotes={liveQuotes}
+              />
+            </div>
+            <div className="xl:col-span-5">
+              <AnomalyFeedCard />
+            </div>
+          </div>
+
+          {layout === "compact" ? (
+            <>
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+                <div className="xl:col-span-7">
+                  <SectorHeatmap
+                    sectors={sectors}
+                    sectorType={sectorType}
+                    onSectorTypeChange={setSectorType}
+                    height={310}
+                    status={sectorsQuery.data?.market_status}
+                    mode="overview"
+                    onViewAll={() => setActiveTab("sectors")}
+                  />
+                </div>
+                <div className="xl:col-span-5">
+                  <FundFlowPanel
+                    fundFlow={fundFlow}
+                    loading={fundFlowQuery.isLoading || (fundFlowQuery.isFetching && !fundFlow)}
+                    mode="overview"
+                    onViewAll={() => setActiveTab("etf")}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+                <div className="xl:col-span-5">
+                  <LimitUpLadder items={limitUps} compact={true} status={limitUpQuery.data?.pool_status} />
+                </div>
+                <div className="xl:col-span-7">
+                  <SectorRotationMatrix
+                    rotation={rotationQuery.data ?? null}
+                    days={rotationDays}
+                    onDaysChange={setRotationDays}
+                    sectorType={sectorType}
+                    onSectorTypeChange={setSectorType}
+                    mode="overview"
+                    onViewAll={() => setActiveTab("rotation")}
+                    loading={rotationQuery.isFetching}
+                  />
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
               <SectorHeatmap
                 sectors={sectors}
                 sectorType={sectorType}
                 onSectorTypeChange={setSectorType}
-                height={290}
+                height={340}
                 status={sectorsQuery.data?.market_status}
+                mode="overview"
+                onViewAll={() => setActiveTab("sectors")}
               />
-            </div>
-            <div className="xl:col-span-5">
-              <FundFlowPanel fundFlow={fundFlow} />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
-            <div className="xl:col-span-5">
-              <LimitUpLadder items={limitUps} compact={true} status={limitUpQuery.data?.pool_status} />
-            </div>
-            <div className="xl:col-span-7">
-              <SectorRotationMatrix rotation={rotationQuery.data ?? null} />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
-            <div className="xl:col-span-7">
-              <WatchlistCard
-                groups={watchlistQuery.data?.groups ?? ["核心主线", "打板观察", "波段持仓"]}
-                items={watchlistQuery.data?.items ?? []}
-                liveQuotes={liveQuotes}
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <FundFlowPanel
+                  fundFlow={fundFlow}
+                  loading={fundFlowQuery.isLoading || (fundFlowQuery.isFetching && !fundFlow)}
+                  mode="overview"
+                  onViewAll={() => setActiveTab("etf")}
+                />
+                <LimitUpLadder items={limitUps} compact={false} status={limitUpQuery.data?.pool_status} />
+              </div>
+              <SectorRotationMatrix
+                rotation={rotationQuery.data ?? null}
+                days={rotationDays}
+                onDaysChange={setRotationDays}
+                sectorType={sectorType}
+                onSectorTypeChange={setSectorType}
+                mode="overview"
+                onViewAll={() => setActiveTab("rotation")}
+                loading={rotationQuery.isFetching}
               />
-            </div>
-            <div className="xl:col-span-5">
-              <AnomalyFeedCard />
-            </div>
-          </div>
+            </>
+          )}
         </>
-      ) : (
-        <>
-          <SectorHeatmap
-            sectors={sectors}
-            sectorType={sectorType}
-            onSectorTypeChange={setSectorType}
-            height={340}
-            status={sectorsQuery.data?.market_status}
-          />
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            <FundFlowPanel fundFlow={fundFlow} />
-            <LimitUpLadder items={limitUps} compact={false} status={limitUpQuery.data?.pool_status} />
-          </div>
-          <SectorRotationMatrix rotation={rotationQuery.data ?? null} />
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-            <div className="xl:col-span-7">
-              <WatchlistCard
-                groups={watchlistQuery.data?.groups ?? ["核心主线", "打板观察", "波段持仓"]}
-                items={watchlistQuery.data?.items ?? []}
-                liveQuotes={liveQuotes}
-              />
-            </div>
-            <div className="xl:col-span-5">
-              <AnomalyFeedCard />
-            </div>
-          </div>
-        </>
+      )}
+
+      {activeTab === "sectors" && (
+        <SectorHeatmap
+          sectors={sectors}
+          sectorType={sectorType}
+          onSectorTypeChange={setSectorType}
+          status={sectorsQuery.data?.market_status}
+          mode="full"
+          loading={sectorsQuery.isFetching}
+        />
+      )}
+
+      {activeTab === "rotation" && (
+        <SectorRotationMatrix
+          rotation={rotationQuery.data ?? null}
+          days={rotationDays}
+          onDaysChange={setRotationDays}
+          sectorType={sectorType}
+          onSectorTypeChange={setSectorType}
+          mode="full"
+          loading={rotationQuery.isFetching}
+        />
+      )}
+
+      {activeTab === "etf" && (
+        <FundFlowPanel
+          fundFlow={fundFlow}
+          loading={fundFlowQuery.isLoading || (fundFlowQuery.isFetching && !fundFlow)}
+          mode="full"
+        />
       )}
     </div>
   );

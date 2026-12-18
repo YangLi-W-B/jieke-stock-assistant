@@ -2,7 +2,6 @@ import React from "react";
 import { formatPct, formatYuan } from "../../shared/api/client";
 import type { LayoutMode, MarketDataStatus, MarketOverview } from "../../shared/types/domain";
 import { Sparkline } from "../../shared/ui/Sparkline";
-import { marketDataLabel } from "./marketDataStatus";
 
 interface Props {
   overview: MarketOverview | null;
@@ -50,16 +49,6 @@ export const MarketTape: React.FC<Props> = ({ overview, layout = "compact", load
   const amount = overview.amount_status?.state === "missing" ? null : overview.total_amount;
   const amountLabel = overview.amount_status?.state === "estimated" ? "样本成交额" : "两市成交额";
   const pool = overview.pool_status;
-  const statusRow = (
-    <div className="w-full flex flex-wrap gap-x-4 gap-y-1 text-[11px] t-muted">
-      {overview.index_status && <span>指数 {marketDataLabel(overview.index_status)}</span>}
-      {breadth && <span>市场广度 {marketDataLabel(breadth)}</span>}
-      {overview.amount_status && <span>{amountLabel} {marketDataLabel(overview.amount_status)}</span>}
-      {pool && Object.entries(pool).map(([key, status]) => (
-        <span key={key}>{({ SEALED: "涨停", BROKEN: "炸板", LIMIT_DOWN: "跌停" })[key as keyof typeof pool]} {marketDataLabel(status)}</span>
-      ))}
-    </div>
-  );
   const scoreBadgeClass =
     overview.sentiment_score >= 65
       ? "t-badge-up"
@@ -122,7 +111,6 @@ export const MarketTape: React.FC<Props> = ({ overview, layout = "compact", load
             {SESSION_LABELS[overview.session] ?? overview.session}
           </span>
         </div>
-        {statusRow}
       </section>
     );
   }
@@ -204,7 +192,6 @@ export const MarketTape: React.FC<Props> = ({ overview, layout = "compact", load
             {hasBreadth ? `${overview.sentiment_score} · ${overview.sentiment_label}` : "情绪暂无数据"}
           </span>
         </div>
-        {statusRow}
       </div>
     </section>
   );

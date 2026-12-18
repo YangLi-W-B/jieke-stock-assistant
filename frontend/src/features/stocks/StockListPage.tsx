@@ -330,40 +330,40 @@ export const StockListPage: React.FC = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-xs border-collapse">
             <thead>
-              <tr className="t-hl-b text-[11px] t-muted" style={{ background: "var(--t-elevated)" }}>
-                <th className="text-left py-2.5 px-3 font-medium">标的</th>
-                <th className="text-left py-2.5 px-2 font-medium">行业 / 概念</th>
-                <th className="text-right py-2.5 px-2 font-medium">
-                  <button type="button" onClick={() => toggleSort("price")} className="inline-flex items-center gap-0.5 hover:t-strong">
+              <tr className="t-hl-b text-[11px] t-muted whitespace-nowrap" style={{ background: "var(--t-elevated)" }}>
+                <th className="text-left py-2.5 px-3 font-medium whitespace-nowrap">标的</th>
+                <th className="text-left py-2.5 px-2 font-medium whitespace-nowrap">行业 / 概念</th>
+                <th className="text-right py-2.5 px-2 font-medium whitespace-nowrap">
+                  <button type="button" onClick={() => toggleSort("price")} className="inline-flex items-center gap-0.5 hover:t-strong whitespace-nowrap">
                     <span>现价</span>
                     <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
-                <th className="text-right py-2.5 px-2 font-medium">
-                  <button type="button" onClick={() => toggleSort("change_pct")} className="inline-flex items-center gap-0.5 hover:t-strong">
+                <th className="text-right py-2.5 px-2 font-medium whitespace-nowrap">
+                  <button type="button" onClick={() => toggleSort("change_pct")} className="inline-flex items-center gap-0.5 hover:t-strong whitespace-nowrap">
                     <span>涨跌幅</span>
                     <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
-                <th className="text-right py-2.5 px-2 font-medium">
-                  <button type="button" onClick={() => toggleSort("turnover_rate")} className="inline-flex items-center gap-0.5 hover:t-strong">
+                <th className="text-right py-2.5 px-2 font-medium whitespace-nowrap">
+                  <button type="button" onClick={() => toggleSort("turnover_rate")} className="inline-flex items-center gap-0.5 hover:t-strong whitespace-nowrap">
                     <span>换手率</span>
                     <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
-                <th className="text-right py-2.5 px-2 font-medium">
-                  <button type="button" onClick={() => toggleSort("amount")} className="inline-flex items-center gap-0.5 hover:t-strong">
+                <th className="text-right py-2.5 px-2 font-medium whitespace-nowrap">
+                  <button type="button" onClick={() => toggleSort("amount")} className="inline-flex items-center gap-0.5 hover:t-strong whitespace-nowrap">
                     <span>成交额</span>
                     <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
-                <th className="text-right py-2.5 px-2 font-medium">
-                  <button type="button" onClick={() => toggleSort("total_mv")} className="inline-flex items-center gap-0.5 hover:t-strong">
+                <th className="text-right py-2.5 px-2 font-medium whitespace-nowrap">
+                  <button type="button" onClick={() => toggleSort("total_mv")} className="inline-flex items-center gap-0.5 hover:t-strong whitespace-nowrap">
                     <span>市值 / PE</span>
                     <ArrowUpDown className="w-3 h-3" />
                   </button>
                 </th>
-                <th className="text-right py-2.5 px-3 font-medium">直达研究</th>
+                <th className="text-right py-2.5 px-3 font-medium whitespace-nowrap">直达研究</th>
               </tr>
             </thead>
             <tbody>
@@ -401,14 +401,14 @@ export const StockListPage: React.FC = () => {
                       onClick={() => openStockDrawer(s.ts_code, "financial")}
                       className="t-hl-b last:border-b-0 hover:bg-white/[0.03] cursor-pointer transition"
                     >
-                      <td className="py-2.5 px-3">
+                      <td className="py-2.5 px-3 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-semibold t-strong">{s.name}</span>
+                          <span className="font-semibold t-strong whitespace-nowrap">{s.name}</span>
                           {s.is_limit_up && (
-                            <span className="t-badge-up text-[10px] px-1 rounded">涨停</span>
+                            <span className="t-badge-up text-[10px] px-1 rounded whitespace-nowrap shrink-0">涨停</span>
                           )}
                           {s.is_st && (
-                            <span className="t-badge-warn text-[10px] px-1 rounded">ST</span>
+                            <span className="t-badge-warn text-[10px] px-1 rounded whitespace-nowrap shrink-0">ST</span>
                           )}
                         </div>
                         <div className="mono text-[10px] t-muted">{s.ts_code}</div>

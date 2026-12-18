@@ -34,6 +34,8 @@ export const LhbPage: React.FC = () => {
       }>(`/api/lhb/stats/institutions?days=${statsDays}`),
   });
 
+  const resolvedDate = dailyQuery.data?.data?.[0]?.trade_date ?? "";
+
   const handleSeatSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = seatSearchInput.trim();
@@ -53,10 +55,10 @@ export const LhbPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="date"
-            value={tradeDate}
+            value={tradeDate || resolvedDate}
             onChange={(e) => setTradeDate(e.target.value)}
             className="t-subtle px-2.5 py-1.5 text-xs mono"
-            title="选择交易日期（留空默认最近交易日）"
+            title="选择交易日期（默认最近有榜单交易日）"
           />
           <form onSubmit={handleSeatSearch} className="relative flex items-center gap-1">
             <Search className="w-3.5 h-3.5 t-muted absolute left-2.5" />
@@ -89,6 +91,12 @@ export const LhbPage: React.FC = () => {
         onOpenSettings={() => navigate("/settings?tab=providers")}
       />
 
+      {dailyQuery.isLoading ? (
+        <div className="t-card p-8 text-center text-xs t-muted animate-pulse">正在载入每日龙虎榜...</div>
+      ) : (
+        <LhbDailyTable records={dailyQuery.data?.data ?? []} onSelectSeat={setActiveSeatQuery} />
+      )}
+
       <InstStatsPanel
         days={statsDays}
         onDaysChange={setStatsDays}
@@ -96,12 +104,6 @@ export const LhbPage: React.FC = () => {
         hotMoney={statsQuery.data?.hot_money ?? []}
         onSelectSeat={setActiveSeatQuery}
       />
-
-      {dailyQuery.isLoading ? (
-        <div className="t-card p-8 text-center text-xs t-muted animate-pulse">正在载入每日龙虎榜...</div>
-      ) : (
-        <LhbDailyTable records={dailyQuery.data?.data ?? []} onSelectSeat={setActiveSeatQuery} />
-      )}
 
       <SeatExplorerDrawer seatQuery={activeSeatQuery} onClose={() => setActiveSeatQuery(null)} />
     </div>

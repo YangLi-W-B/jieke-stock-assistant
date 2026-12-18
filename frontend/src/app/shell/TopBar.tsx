@@ -162,17 +162,17 @@ export const TopBar: React.FC = () => {
           </button>
         )}
 
-        {/* Non-overlapping TopBar AI Chat / Floating Copilot Entry */}
-        <button
-          onClick={() => {
-            if (location.pathname === "/chat") return;
-            toggleCopilot();
-          }}
-          className="h-8 px-3 t-btn-primary text-xs flex items-center gap-1.5"
-        >
-          <MessageSquare className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">AI 对话</span>
-        </button>
+        {/* Non-overlapping TopBar Floating Copilot Entry (hidden when already in full /chat workspace) */}
+        {location.pathname !== "/chat" && (
+          <button
+            onClick={() => toggleCopilot()}
+            className="h-8 px-3 t-btn-primary text-xs flex items-center gap-1.5 whitespace-nowrap"
+            title="打开右侧悬浮 AI 副驾"
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">AI 副驾</span>
+          </button>
+        )}
       </div>
     </header>
   );

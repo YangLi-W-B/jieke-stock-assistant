@@ -579,11 +579,17 @@ class EastMoneyDirectProvider(BaseDataProvider):
             profit = finite_number(row.get("PARENT_NETPROFIT"))
             if row.get("SECUCODE") != code or not period or revenue is None or profit is None:
                 continue
+            rev = revenue
+            prof = profit
+            net_margin = finite_number(row.get("XSJLL"))
+            if net_margin is None and rev and rev > 0:
+                net_margin = round((prof / rev) * 100.0, 2)
             reports.append(StockFinancialReport(
-                ts_code=code, report_period=period.isoformat(), revenue=revenue, net_profit=profit,
+                ts_code=code, report_period=period.isoformat(), revenue=rev, net_profit=prof,
                 announcement_date=announced if announced and announced >= period else None,
                 revenue_yoy=finite_number(row.get("YSTZ")), net_profit_yoy=finite_number(row.get("SJLTZ")),
                 roe=finite_number(row.get("WEIGHTAVG_ROE")), gross_margin=finite_number(row.get("XSMLL")),
+                net_margin=net_margin,
             ))
         return reports
 
@@ -638,16 +644,21 @@ class EastMoneyDirectProvider(BaseDataProvider):
             if sr.get("REPORT_DATE") == latest_seg_date and sr.get("ITEM_NAME")
         ][:6]
 
+        rev_val = self._float(latest.get("TOTAL_OPERATE_INCOME"))
+        prof_val = self._float(latest.get("PARENT_NETPROFIT"))
+        net_margin_val = self._num(latest.get("XSJLL"))
+        if net_margin_val is None and rev_val > 0:
+            net_margin_val = round((prof_val / rev_val) * 100.0, 2)
         return StockFinancialReport(
             ts_code=canon,
             report_period=str(latest.get("REPORTDATE", ""))[:10],
             announcement_date=parse_date(latest.get("NOTICE_DATE")),
-            revenue=self._float(latest.get("TOTAL_OPERATE_INCOME")),
+            revenue=rev_val,
             revenue_yoy=self._num(latest.get("YSTZ")),
-            net_profit=self._float(latest.get("PARENT_NETPROFIT")),
+            net_profit=prof_val,
             net_profit_yoy=self._num(latest.get("SJLTZ")),
             gross_margin=self._num(latest.get("XSMLL")),
-            net_margin=self._num(latest.get("XSJLL")),
+            net_margin=net_margin_val,
             roe=self._num(latest.get("WEIGHTAVG_ROE")),
             quarters=quarters,
             revenue_segments=segments,
@@ -775,6 +786,48 @@ class EastMoneyDirectProvider(BaseDataProvider):
                         net_amount=self._float(row.get("NET"), default=buy - sell),
                     ))
         return seats
+
+    async def fetch_industry_map(self, max_pages: int = 15) -> dict[str, str]:
+        """Fetch A-share industry classification mapping {ts_code: industry} from EastMoney datacenter."""
+        import re as _re
+
+        client = self._get_http_client()
+        url = "https://datacenter-web.eastmoney.com/api/data/v1/get"
+        mapping: dict[str, str] = {}
+        for page in range(1, max_pages + 1):
+            resp = await client.get(
+                url,
+                params={
+                    "reportName": "RPT_LICO_FN_CPD",
+                    "columns": "SECUCODE,PUBLISHNAME",
+                    "sortColumns": "REPORTDATE,SECURITY_CODE",
+                    "sortTypes": "-1,1",
+                    "pageNumber": page,
+                    "pageSize": 500,
+                },
+            )
+            resp.raise_for_status()
+            result = resp.json().get("result") or {}
+            rows = result.get("data") or []
+            if not rows:
+                break
+            for row in rows:
+                code_raw = str(row.get("SECUCODE") or "").strip()
+                ind_raw = str(row.get("PUBLISHNAME") or "").strip()
+                if not code_raw or not ind_raw:
+                    continue
+                try:
+                    canon = normalize_ts_code(code_raw)
+                except ValueError:
+                    continue
+                if canon not in mapping:
+                    cleaned = _re.sub(r"[ⅠⅡⅢⅣⅤ]+$", "", ind_raw).strip()
+                    if cleaned:
+                        mapping[canon] = cleaned
+            total_pages = int(result.get("pages") or 1)
+            if page >= total_pages:
+                break
+        return mapping
 
     @staticmethod
     def _num(val: object, scale: float = 1.0) -> Optional[float]:

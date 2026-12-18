@@ -1172,14 +1172,19 @@ class DuckDBWarehouse:
                 ).fetchall()
                 grouped: dict[str, dict[str, Any]] = {}
                 for code, name, td, pct, flow in rows:
+                    clean_name = str(name or code).strip()
+                    key = clean_name
                     entry = grouped.setdefault(
-                        code,
-                        {"sector_code": code, "name": name, "daily": {}, "cumulative_pct": None, "latest_flow": None},
+                        key,
+                        {"sector_code": code, "name": clean_name, "daily": {}, "cumulative_pct": None, "latest_flow": None},
                     )
-                    entry["daily"][td.isoformat()] = pct
+                    # Prefer rows that carry flow or non-legacy codes when same sector name exists across providers
+                    if td.isoformat() not in entry["daily"] or (flow is not None and entry["latest_flow"] is None):
+                        entry["daily"][td.isoformat()] = pct
                     if td == dates[-1]:
-                        entry["name"] = name
-                        entry["latest_flow"] = flow
+                        entry["name"] = clean_name
+                        if flow is not None:
+                            entry["latest_flow"] = flow
                 for entry in grouped.values():
                     if len(entry["daily"]) == days:
                         entry["cumulative_pct"] = round((prod(1 + pct / 100 for pct in entry["daily"].values()) - 1) * 100, 2)
@@ -1196,7 +1201,7 @@ class DuckDBWarehouse:
                     "dates": [d.isoformat() for d in dates],
                     "missing_dates": [d.isoformat() for d in window if d not in dates],
                     "requested_days": days,
-                    "sectors": items[:20],
+                    "sectors": items,
                 }]
             finally:
                 cur.close()
@@ -1218,7 +1223,7 @@ class DuckDBWarehouse:
                 ).fetchall()
                 source = "+".join(sorted({row[3] for row in rows if row[3]}))
                 return [
-                    {"code": code, "name": name, "net_inflow": net} for code, name, net, _ in rows[:12]
+                    {"code": code, "name": name, "net_inflow": net} for code, name, net, _ in rows
                 ], days[-1], f"archive:{source}" if source else "duckdb"
             finally:
                 cur.close()
@@ -1471,6 +1476,25 @@ class DuckDBWarehouse:
                     full_market_row[0].isoformat() if full_market_row and full_market_row[0] else daily_bars_fmt["max_date"]
                 )
                 daily_bars_fmt["full_market_stock_count"] = int(full_market_row[1]) if full_market_row else 0
+                latest_day_stock_count = 0
+                if bars_row and bars_row[2] is not None:
+                    latest_day_stock_count = int(
+                        cur.execute(
+                            """
+                            SELECT COUNT(DISTINCT b.ts_code)
+                            FROM daily_bars b
+                            JOIN stocks s ON s.ts_code = b.ts_code
+                            WHERE b.trade_date = ? AND s.status = 'LISTED'
+                            """,
+                            [bars_row[2]],
+                        ).fetchone()[0]
+                        or 0
+                    )
+                listed_cnt = int(
+                    cur.execute("SELECT COUNT(*) FROM stocks WHERE status = 'LISTED'").fetchone()[0] or stocks_cnt
+                )
+                daily_bars_fmt["latest_date_stock_count"] = latest_day_stock_count
+                daily_bars_fmt["lagging_stocks"] = max(0, listed_cnt - latest_day_stock_count) if listed_cnt else 0
 
                 return {
                     "stocks_count": int(stocks_cnt),

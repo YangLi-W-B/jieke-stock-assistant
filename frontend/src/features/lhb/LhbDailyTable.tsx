@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { formatPct, formatYuan } from "../../shared/api/client";
+import { apiRequest, formatPct, formatYuan } from "../../shared/api/client";
 import { useUiStore } from "../../shared/store/useUiStore";
 import type { DragonTigerRecord } from "../../shared/types/domain";
 
@@ -11,7 +11,34 @@ interface Props {
 
 export const LhbDailyTable: React.FC<Props> = ({ records, onSelectSeat }) => {
   const [expandedCode, setExpandedCode] = useState<string | null>(null);
+  const [loadedSeatsByKey, setLoadedSeatsByKey] = useState<Record<string, DragonTigerRecord["seats"]>>({});
+  const [loadingSeatKey, setLoadingSeatKey] = useState<string | null>(null);
   const openStockDrawer = useUiStore((s) => s.openStockDrawer);
+
+  const handleToggleExpand = async (rec: DragonTigerRecord) => {
+    const isOpen = expandedCode === rec.ts_code;
+    if (isOpen) {
+      setExpandedCode(null);
+      return;
+    }
+    setExpandedCode(rec.ts_code);
+    const key = `${rec.ts_code}-${rec.trade_date}`;
+    if (rec.seats.length === 0 && !loadedSeatsByKey[key] && rec.trade_date) {
+      setLoadingSeatKey(key);
+      try {
+        const refreshed = await apiRequest<DragonTigerRecord>(
+          `/api/lhb/stock/${encodeURIComponent(rec.ts_code)}/seats?trade_date=${encodeURIComponent(rec.trade_date)}`
+        );
+        if (refreshed?.seats) {
+          setLoadedSeatsByKey((prev) => ({ ...prev, [key]: refreshed.seats }));
+        }
+      } catch {
+        // leave empty gracefully
+      } finally {
+        setLoadingSeatKey((cur) => (cur === key ? null : cur));
+      }
+    }
+  };
 
   if (records.length === 0) {
     return (
@@ -53,13 +80,16 @@ export const LhbDailyTable: React.FC<Props> = ({ records, onSelectSeat }) => {
           </thead>
           <tbody>
             {records.map((rec) => {
+              const rowKey = `${rec.ts_code}-${rec.trade_date}`;
+              const seats = loadedSeatsByKey[rowKey] ?? rec.seats;
               const isOpen = expandedCode === rec.ts_code;
+              const isLoadingSeats = loadingSeatKey === rowKey;
               const quoteColor = rec.change_pct == null ? "t-muted" : rec.change_pct >= 0 ? "t-up" : "t-down";
               const uniqueTags = Array.from(
-                new Set(rec.seats.map((s) => s.seat_tag).filter(Boolean) as string[])
+                new Set(seats.map((s) => s.seat_tag).filter(Boolean) as string[])
               );
-              const buySeats = rec.seats.filter((s) => s.direction === "BUY");
-              const sellSeats = rec.seats.filter((s) => s.direction === "SELL");
+              const buySeats = seats.filter((s) => s.direction === "BUY");
+              const sellSeats = seats.filter((s) => s.direction === "SELL");
 
               return (
                 <React.Fragment key={`${rec.ts_code}-${rec.trade_date}`}>
@@ -129,11 +159,13 @@ export const LhbDailyTable: React.FC<Props> = ({ records, onSelectSeat }) => {
                         aria-label={`展开席位 ${rec.name}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setExpandedCode(isOpen ? null : rec.ts_code);
+                          void handleToggleExpand(rec);
                         }}
                         className="t-btn-soft px-2 py-1 text-[11px] inline-flex items-center gap-1"
                       >
-                        <span>{isOpen ? "收起" : `席位 (${rec.seats.length})`}</span>
+                        <span>
+                          {isOpen ? "收起" : seats.length > 0 ? `席位 (${seats.length})` : "查席位"}
+                        </span>
                         {isOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                       </button>
                     </td>
@@ -142,7 +174,11 @@ export const LhbDailyTable: React.FC<Props> = ({ records, onSelectSeat }) => {
                   {isOpen && (
                     <tr className="t-hl-b" style={{ background: "var(--t-elevated)" }}>
                       <td colSpan={6} className="p-3">
-                        {rec.seats.length === 0 ? (
+                        {isLoadingSeats ? (
+                          <div className="text-xs t-muted text-center py-2 animate-pulse">
+                            正在按需拉取前五买卖席位明细...
+                          </div>
+                        ) : seats.length === 0 ? (
                           <div className="text-xs t-muted text-center py-2">
                             该标的暂无前五买卖席位明细
                           </div>
@@ -168,7 +204,13 @@ export const LhbDailyTable: React.FC<Props> = ({ records, onSelectSeat }) => {
                                       )}
                                     </button>
                                     <span className="mono t-up font-medium shrink-0">
-                                      净买 {formatYuan(s.net_amount)}
+                                      买入 {formatYuan(s.buy_amount)}
+                                      {s.sell_amount > 0 ? (
+                                        <span className="t-muted ml-1">
+                                          (净 {s.net_amount >= 0 ? "+" : ""}
+                                          {formatYuan(s.net_amount)})
+                                        </span>
+                                      ) : null}
                                     </span>
                                   </div>
                                 ))}
@@ -194,9 +236,14 @@ export const LhbDailyTable: React.FC<Props> = ({ records, onSelectSeat }) => {
                                         </span>
                                       )}
                                     </button>
-                                    <span className={`mono font-medium shrink-0 ${s.net_amount >= 0 ? "t-up" : "t-down"}`}>
-                                      {s.net_amount >= 0 ? "净买 " : "净卖 "}
-                                      {formatYuan(Math.abs(s.net_amount))}
+                                    <span className="mono t-down font-medium shrink-0">
+                                      卖出 {formatYuan(s.sell_amount)}
+                                      {s.buy_amount > 0 ? (
+                                        <span className={`ml-1 ${s.net_amount >= 0 ? "t-up" : "t-muted"}`}>
+                                          (净 {s.net_amount >= 0 ? "+" : ""}
+                                          {formatYuan(s.net_amount)})
+                                        </span>
+                                      ) : null}
                                     </span>
                                   </div>
                                 ))}

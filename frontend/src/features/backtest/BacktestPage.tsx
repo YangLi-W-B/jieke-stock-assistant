@@ -221,9 +221,9 @@ export const BacktestPage: React.FC = () => {
   const compareRuns = runs.filter((r) => compareIds.includes(r.run_id) && r.status === "COMPLETED");
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
       {/* Left sidebar: historical runs */}
-      <aside className="lg:col-span-3 t-card p-3 space-y-2.5 self-start">
+      <aside className="md:col-span-3 t-card p-3 space-y-2.5 self-start">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-sm font-semibold t-strong">
             <Clock className="w-4 h-4" style={{ color: "var(--t-accent)" }} />
@@ -312,7 +312,7 @@ export const BacktestPage: React.FC = () => {
       </aside>
 
       {/* Main area: config + KPIs + charts + trades */}
-      <section className="lg:col-span-9 space-y-3 min-w-0">
+      <section className="md:col-span-9 space-y-3 min-w-0">
         <BacktestConfigPanel
           strategies={strategies}
           config={config}
@@ -341,7 +341,7 @@ export const BacktestPage: React.FC = () => {
         ) : (
           <div className="t-card p-8 text-center text-xs t-muted space-y-2">
             <LineChart className="w-6 h-6 mx-auto opacity-50" />
-            <div>选择非 live_only 的选股策略并点击「启动仿真回测」，即可在隔离进程中验证真实 A 股历史表现。</div>
+            <div>选择支持回测的选股策略并点击「启动仿真回测」，即可按 A 股真实交易规则验证历史表现。</div>
           </div>
         )}
       </section>

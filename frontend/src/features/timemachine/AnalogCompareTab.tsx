@@ -597,7 +597,7 @@ export const AnalogCompareTab: React.FC<Props> = ({ initialCode }) => {
           <div className="t-card p-3 space-y-2">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-semibold t-strong">
-                Top {result?.cases.length ?? 0} 历史相似分身
+                {result ? `Top ${result.cases.length} 历史相似分身` : "历史相似分身"}
               </h4>
               <span className="text-[11px] t-muted">点击高亮扇形轨迹</span>
             </div>

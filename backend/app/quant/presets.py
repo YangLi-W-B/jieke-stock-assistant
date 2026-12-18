@@ -105,7 +105,7 @@ PRESET_STRATEGIES: list[dict[str, Any]] = [
     {
         "strategy_id": "preset_hot_concept_momentum",
         "name": "热点算力概念动量（仅实盘）",
-        "description": "基于当前静态概念标签筛选强势算力/AI 标的；因概念成分无历史时点切片，自动标记 live_only 禁止穿越回测。",
+        "description": "基于当前静态概念标签筛选强势算力/AI 标的；因概念成分无历史时点切片，仅支持实盘选股、不用于历史回测。",
         "strategy_type": "condition",
         "condition_group": {
             "logic": "AND",

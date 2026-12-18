@@ -234,9 +234,9 @@ export const AgentStudioPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
         {/* Left grouped agent roster */}
-        <div className="lg:col-span-4 t-card p-2.5 space-y-3">
+        <div className="md:col-span-4 t-card p-2.5 space-y-3 max-h-[78vh] overflow-y-auto">
           {groupedAgents.map((group) => (
             <div key={group.key} className="space-y-1.5">
               <div className="px-1 flex items-center justify-between text-[11px] font-semibold t-muted">
@@ -288,7 +288,7 @@ export const AgentStudioPage: React.FC = () => {
         </div>
 
         {/* Right editor */}
-        <div className="lg:col-span-8">
+        <div className="md:col-span-8 min-w-0">
           {draft ? (
             <AgentEditorForm
               draft={draft}

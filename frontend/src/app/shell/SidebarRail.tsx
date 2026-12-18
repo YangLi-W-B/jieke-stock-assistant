@@ -30,7 +30,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
   {
     title: "盘面洞察",
     items: [
-      { path: "/", label: "大盘概览", icon: LayoutDashboard },
+      { path: "/", label: "盘面驾驶舱", icon: LayoutDashboard },
       { path: "/stocks", label: "股票列表", icon: List },
       { path: "/lhb", label: "龙虎榜", icon: Star },
     ],

@@ -322,7 +322,7 @@ export const ChatPage: React.FC = () => {
     <div className="h-[calc(100vh-5.2rem)] flex gap-3 min-h-[520px]">
       {/* Left Clean Session History Column */}
       {historyOpen && (
-        <aside className="w-[248px] shrink-0 t-card flex flex-col overflow-hidden">
+        <aside className="w-[216px] shrink-0 t-card flex flex-col overflow-hidden">
           <div className="p-2.5 t-hl-b flex items-center justify-between gap-2">
             <span className="text-xs font-semibold t-strong">对话历史</span>
             <button
@@ -531,17 +531,18 @@ export const ChatPage: React.FC = () => {
             }
             return undefined;
           })()}
+          onSelectPrompt={(prompt) => setInput(prompt)}
         />
 
         {/* Composer */}
         <form onSubmit={handleSend} className="p-3 t-hl-t space-y-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
             {quickMentions.map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setInput((prev) => `${m}${prev}`)}
-                className="t-btn-soft px-2 py-0.5 text-[11px] t-muted hover:t-strong"
+                className="t-btn-soft px-2 py-0.5 text-[11px] t-muted hover:t-strong whitespace-nowrap shrink-0"
               >
                 {m.trim()}
               </button>

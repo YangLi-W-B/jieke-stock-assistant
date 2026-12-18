@@ -31,11 +31,56 @@ CORE_INDICES: list[tuple[str, str]] = [
     ("000852.SH", "中证1000"),
 ]
 
-CORE_ETFS: list[tuple[str, str]] = [
-    ("510300.SH", "沪深300ETF"),
-    ("588000.SH", "科创50ETF"),
-    ("512480.SH", "半导体ETF"),
-    ("159915.SZ", "创业板ETF"),
+CORE_ETFS: list[tuple[str, str, str]] = [
+    # 宽基指数 (Broad)
+    ("510300.SH", "沪深300ETF", "BROAD"),
+    ("510500.SH", "中证500ETF", "BROAD"),
+    ("512100.SH", "中证1000ETF", "BROAD"),
+    ("563300.SH", "中证2000ETF", "BROAD"),
+    ("588000.SH", "科创50ETF", "BROAD"),
+    ("159915.SZ", "创业板ETF", "BROAD"),
+    ("159949.SZ", "创业板50ETF", "BROAD"),
+    ("510050.SH", "上证50ETF", "BROAD"),
+    ("510880.SH", "红利ETF", "BROAD"),
+    # 科技与成长 (Tech)
+    ("588200.SH", "科创芯片ETF", "TECH"),
+    ("512480.SH", "半导体ETF", "TECH"),
+    ("159995.SZ", "芯片ETF", "TECH"),
+    ("515880.SH", "通信ETF", "TECH"),
+    ("159819.SZ", "人工智能ETF", "TECH"),
+    ("562500.SH", "机器人ETF", "TECH"),
+    ("515000.SH", "科技ETF", "TECH"),
+    ("159869.SZ", "游戏ETF", "TECH"),
+    ("512980.SH", "传媒ETF", "TECH"),
+    # 顺周期与制造 (Industry)
+    ("512000.SH", "券商ETF", "SECTOR"),
+    ("512880.SH", "证券ETF", "SECTOR"),
+    ("512800.SH", "银行ETF", "SECTOR"),
+    ("512660.SH", "军工ETF", "SECTOR"),
+    ("515030.SH", "新能源车ETF", "SECTOR"),
+    ("159755.SZ", "电池ETF", "SECTOR"),
+    ("515790.SH", "光伏ETF", "SECTOR"),
+    ("516160.SH", "新能源ETF", "SECTOR"),
+    ("512400.SH", "有色金属ETF", "SECTOR"),
+    ("515220.SH", "煤炭ETF", "SECTOR"),
+    ("515210.SH", "钢铁ETF", "SECTOR"),
+    ("512200.SH", "房地产ETF", "SECTOR"),
+    # 医药与消费 (Consumer)
+    ("512010.SH", "医药ETF", "CONSUMER"),
+    ("512170.SH", "医疗ETF", "CONSUMER"),
+    ("159928.SZ", "消费ETF", "CONSUMER"),
+    ("512690.SH", "酒ETF", "CONSUMER"),
+    # 跨境 / 商品 / 国债 (Global & Bond)
+    ("518880.SH", "黄金ETF", "GLOBAL"),
+    ("513180.SH", "恒生科技ETF", "GLOBAL"),
+    ("513050.SH", "中概互联ETF", "GLOBAL"),
+    ("513330.SH", "恒生互联网ETF", "GLOBAL"),
+    ("513060.SH", "恒生医疗ETF", "GLOBAL"),
+    ("513100.SH", "纳指ETF", "GLOBAL"),
+    ("513500.SH", "标普500ETF", "GLOBAL"),
+    ("511090.SH", "30年国债ETF", "BOND"),
+    ("511260.SH", "十年国债ETF", "BOND"),
+    ("511010.SH", "国债ETF", "BOND"),
 ]
 POOL_TYPES = ("SEALED", "BROKEN", "LIMIT_DOWN")
 
@@ -321,6 +366,14 @@ class MarketAggregator:
         snap_items: list[dict[str, Any]] = []
         if self.stock_list_service is not None:
             snap_items, q_deg = self.stock_list_service.get_cached_snapshot_quotes()
+            if len(snap_items) < 50:
+                refresh_fn = getattr(self.stock_list_service, "refresh_full_snapshot_if_due", None)
+                if callable(refresh_fn):
+                    try:
+                        await asyncio.wait_for(refresh_fn(force=False), timeout=12.0)
+                        snap_items, q_deg = self.stock_list_service.get_cached_snapshot_quotes()
+                    except Exception:
+                        pass
         else:
             q_deg = False
 
@@ -335,20 +388,57 @@ class MarketAggregator:
             breadth_time = max((ts for _, ts in dated), default=None)
             breadth_rows = [item for item, ts in dated if ts.date() == breadth_time.date()] if breadth_time else []
             partial_breadth = 0 < len(breadth_rows) < total
+            breadth_estimated = False
         else:
-            stocks, qmap, q_pid, q_deg = await self._sample_market_quotes()
-            total = len(stocks)
-            qmap, breadth_time = self._same_day_quotes(qmap, now)
-            breadth_rows = [q.model_dump() for q in qmap.values()]
+            # Prefer full-market DuckDB daily_bars breadth on the latest completed session when live snapshot isn't ready
+            db_breadth: dict[str, Any] | None = None
+            db_breadth_day: date | None = None
+            day_breadth_fn = getattr(self.warehouse, "get_market_day_breadth", None)
+            if callable(day_breadth_fn) and self.stock_list_service is not None:
+                try:
+                    for probe_day in (target_day, self.calendar.previous_trading_day(target_day)):
+                        cand = await day_breadth_fn(probe_day)
+                        if int(cand.get("sample_stocks") or 0) >= 500:
+                            db_breadth = cand
+                            db_breadth_day = probe_day
+                            break
+                except Exception:
+                    db_breadth = None
 
-        up = sum(1 for item in breadth_rows if item["change_pct"] > 0)
-        down = sum(1 for item in breadth_rows if item["change_pct"] < 0)
-        flat = sum(1 for item in breadth_rows if item["change_pct"] == 0)
+            if db_breadth is not None and db_breadth_day is not None:
+                up = int(db_breadth["up_count"])
+                down = int(db_breadth["down_count"])
+                flat = int(db_breadth["flat_count"])
+                total = int(db_breadth["sample_stocks"])
+                breadth_rows = []
+                breadth_time = datetime(
+                    db_breadth_day.year, db_breadth_day.month, db_breadth_day.day, 15, 0, tzinfo=SHANGHAI_TZ
+                )
+                q_pid = "archive:duckdb"
+                q_deg = True
+                breadth_estimated = False
+            else:
+                stocks, qmap, q_pid, q_deg = await self._sample_market_quotes()
+                total = len(stocks)
+                qmap, breadth_time = self._same_day_quotes(qmap, now)
+                breadth_rows = [q.model_dump() for q in qmap.values()]
+                breadth_estimated = bool(breadth_rows)
+
+        if breadth_rows or (len(snap_items) >= 50):
+            up = sum(1 for item in breadth_rows if item["change_pct"] > 0)
+            down = sum(1 for item in breadth_rows if item["change_pct"] < 0)
+            flat = sum(1 for item in breadth_rows if item["change_pct"] == 0)
+            covered_breadth = len(breadth_rows)
+        elif q_pid == "archive:duckdb":
+            covered_breadth = up + down + flat
+        else:
+            up = down = flat = 0
+            covered_breadth = 0
         fallback_amount = sum(float(item.get("amount") or 0.0) for item in breadth_rows)
         breadth_status = self._status(
             now, source=q_pid, trade_date=breadth_time.date() if breadth_time else None, quote_time=breadth_time,
-            covered=len(breadth_rows), total=total,
-            estimated=bool(breadth_rows and len(snap_items) < 50), partial=partial_breadth,
+            covered=covered_breadth, total=total,
+            estimated=breadth_estimated, partial=partial_breadth,
         )
 
         pools = dict(ladder.pool_status or {})
@@ -443,8 +533,8 @@ class MarketAggregator:
                 "fetch_sectors",
                 sector_type,
                 cache_key=f"sectors:{sector_type}:{end.isoformat()}:{phase}",
-                ttl_seconds=45.0,
-                per_attempt_timeout=4.5,
+                ttl_seconds=120.0,
+                per_attempt_timeout=14.0,
                 force_refresh=force_refresh,
                 accept=lambda rows: bool(rows) and any(row.sector_type == sector_type for row in rows),
             )
@@ -684,20 +774,31 @@ class MarketAggregator:
     ) -> DataEnvelope[dict[str, Any]]:
         now = self._now()
         target = self.calendar.market_data_day(now)
-        etf_names = dict(CORE_ETFS)
+        etf_names = {code: name for code, name, _ in CORE_ETFS}
 
         def _build_etfs(quotes_map: dict[str, RealtimeQuote], src: str) -> list[dict[str, Any]]:
             rows: list[dict[str, Any]] = []
-            for code, name in CORE_ETFS:
+            for code, name, category in CORE_ETFS:
                 q = quotes_map.get(code)
                 ts = self._quote_time(q.trade_time, now) if q and q.trade_time_verified else None
                 status = self._status(
                     now, source=src, trade_date=ts.date() if ts else None, quote_time=ts, covered=int(q is not None),
                 )
                 rows.append({
-                    "ts_code": code, "name": name, "price": q.price if q else None,
-                    "change_pct": q.change_pct if q else None, "amount": q.amount if q else None,
-                    "volume_ratio": q.volume_ratio if q else None, "market_status": status.model_dump(mode="json"),
+                    "ts_code": code,
+                    "name": name,
+                    "category": category,
+                    "price": q.price if q else None,
+                    "pre_close": q.pre_close if q else None,
+                    "open": q.open if q else None,
+                    "high": q.high if q else None,
+                    "low": q.low if q else None,
+                    "change_pct": q.change_pct if q else None,
+                    "amount": q.amount if q else None,
+                    "volume": q.volume if q else None,
+                    "turnover_rate": q.turnover_rate if q else None,
+                    "volume_ratio": q.volume_ratio if q else None,
+                    "market_status": status.model_dump(mode="json"),
                 })
             return rows
 
@@ -740,8 +841,8 @@ class MarketAggregator:
                 "fetch_fund_flows",
                 "SECTOR",
                 cache_key=f"fund_flow:sector:{target.isoformat()}:{phase}",
-                ttl_seconds=45.0,
-                per_attempt_timeout=4.5,
+                ttl_seconds=120.0,
+                per_attempt_timeout=14.0,
                 force_refresh=force_refresh,
                 accept=lambda rows: any(item.target_type == "SECTOR" and item.main_net_inflow is not None for item in rows),
             )
@@ -766,9 +867,17 @@ class MarketAggregator:
                     await self._mark_archive_finalized("fund_flow", day, source_name)
             else:
                 current = [item for item in env.data if item.target_type == "SECTOR" and item.trade_date is None]
+            # Sort by signed net_inflow (inflows desc, outflows at tail) preserving non-null flows first
+            ranked_flows = sorted(
+                current,
+                key=lambda item: (
+                    item.main_net_inflow is None,
+                    -(item.main_net_inflow if item.main_net_inflow is not None else 0.0),
+                ),
+            )
             sector_flows = [
                 {"code": item.target_code, "name": item.target_name, "net_inflow": item.main_net_inflow}
-                for item in current[:12]
+                for item in ranked_flows
             ]
             flow_status = self._status(
                 now, source=provider_id, trade_date=day, covered=sum(item.main_net_inflow is not None for item in current),

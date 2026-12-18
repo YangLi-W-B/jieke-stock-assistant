@@ -10,11 +10,29 @@ interface SyncStatusResponse {
   last_sync: Record<string, unknown>;
   coverage: {
     stocks_count: number;
-    daily_bars: { rows: number; min_date: string | null; max_date: string | null };
+    daily_bars: {
+      rows: number;
+      min_date: string | null;
+      max_date: string | null;
+      covered_stocks?: number;
+      full_market_max_date?: string | null;
+      full_market_stock_count?: number;
+      latest_date_stock_count?: number;
+      lagging_stocks?: number;
+    };
     sector_quotes: { rows: number; min_date: string | null; max_date: string | null };
     news_count: number;
   };
 }
+
+const SYNC_STATUS_LABELS: Record<string, string> = {
+  running: "同步中",
+  completed: "已完成",
+  partial: "部分完成",
+  cancelled: "已中止",
+  failed: "执行失败",
+  idle: "空闲",
+};
 
 export const SyncPanel: React.FC = () => {
   const showToast = useUiStore((s) => s.showToast);
@@ -81,13 +99,21 @@ export const SyncPanel: React.FC = () => {
         <div className="t-card p-3.5">
           <div className="text-[11px] t-muted">本地日线行情</div>
           <div className="mono text-xl font-semibold t-strong mt-1">
-            {cov?.daily_bars.rows ?? 0}
+            {(cov?.daily_bars.rows ?? 0).toLocaleString("zh-CN")}
           </div>
           <div className="text-[11px] t-muted mt-0.5 mono">
-            {cov?.daily_bars.min_date && cov?.daily_bars.max_date
-              ? `${cov.daily_bars.min_date} ~ ${cov.daily_bars.max_date}`
+            {cov?.daily_bars.min_date && (cov?.daily_bars.full_market_max_date || cov?.daily_bars.max_date)
+              ? `${cov.daily_bars.min_date} ~ ${cov.daily_bars.full_market_max_date || cov.daily_bars.max_date}`
               : "尚无回填记录"}
           </div>
+          {cov?.daily_bars.max_date &&
+            cov?.daily_bars.full_market_max_date &&
+            cov.daily_bars.max_date !== cov.daily_bars.full_market_max_date && (
+              <div className="text-[10px] mt-0.5 mono" style={{ color: "var(--t-warn)" }}>
+                全市场对齐至 {cov.daily_bars.full_market_max_date} · 约{" "}
+                {(cov.daily_bars.lagging_stocks ?? 0).toLocaleString("zh-CN")} 只待补至 {cov.daily_bars.max_date}
+              </div>
+            )}
         </div>
         <div className="t-card p-3.5">
           <div className="text-[11px] t-muted">板块轮动快照</div>
@@ -187,7 +213,7 @@ export const SyncPanel: React.FC = () => {
           <div className="t-subtle p-3 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="t-strong font-medium">
-                任务状态：{String(progress.status ?? "空闲")}
+                任务状态：{SYNC_STATUS_LABELS[String(progress.status ?? "idle")] ?? String(progress.status ?? "空闲")}
                 {progress.current_code ? ` · 正在处理 ${String(progress.current_code)}` : ""}
                 {typeof progress.remaining === "number" ? ` · 待补 ${progress.remaining} 只` : ""}
               </span>

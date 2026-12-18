@@ -299,7 +299,7 @@ export const ConditionBuilder: React.FC<Props> = ({
               <div>校验未通过：{validation.errors.join("；")}</div>
             ) : validation.live_only ? (
               <>
-                <div className="font-medium">当前策略标记为「仅实盘快照（live_only）」，禁止历史穿越回测</div>
+                <div className="font-medium">当前策略仅支持实盘选股，暂不支持历史回测</div>
                 <div>{validation.live_only_reasons.join("；")}</div>
               </>
             ) : (

@@ -17,6 +17,16 @@ logger = logging.getLogger(__name__)
 
 ProgressCallback = Callable[[dict[str, Any]], Awaitable[None]]
 
+_CORE_INDEX_CODES: tuple[str, ...] = (
+    "000001.SH",
+    "399001.SZ",
+    "399006.SZ",
+    "000688.SH",
+    "000300.SH",
+    "000905.SH",
+    "000852.SH",
+)
+
 # Representative liquid A-share starter catalog so a brand-new install shows real live Tencent quotes immediately
 _STARTER_STOCKS: list[dict[str, Any]] = [
     {"ts_code": "300308.SZ", "symbol": "300308", "name": "中际旭创", "exchange": "SZ", "board": "CHINEXT", "industry": "通信设备", "concepts": ["算力CPO", "AI硬件"], "total_mv": 1824e8, "pe_ttm": 34.2, "pb": 10.4},
@@ -129,6 +139,18 @@ class SyncService:
                     fallback_count, fallback_provider = len(additions), alt.provider_id
                 except (ProviderUnavailableError, asyncio.TimeoutError) as exc:
                     logger.info("No supplemental catalog for %s: %s", sorted(missing), exc)
+            # Enrich missing industry tags from EastMoney datacenter when primary catalog lacks them
+            empty_ind = sum(1 for stock in primary.values() if not stock.industry)
+            if primary and empty_ind * 5 > len(primary):
+                em = getattr(self.router, "providers", {}).get("eastmoney")
+                if em is not None and hasattr(em, "fetch_industry_map"):
+                    try:
+                        ind_map = await asyncio.wait_for(em.fetch_industry_map(), timeout=20.0)
+                        for code, stock in list(primary.items()):
+                            if not stock.industry and code in ind_map:
+                                primary[code] = stock.model_copy(update={"industry": ind_map[code]})
+                    except Exception as exc:
+                        logger.info("Supplemental industry enrichment skipped: %s", exc)
             count = await self.warehouse.upsert_stocks(list(primary.values()))
             by_market = {exchange: sum(stock.exchange == exchange for stock in primary.values())
                          for exchange in ("SH", "SZ", "BJ")}
@@ -147,6 +169,40 @@ class SyncService:
             return err
         finally:
             self._running = False
+
+    async def backfill_core_indices(self, *, years: int = 3) -> int:
+        """Keep core index daily histories up to date for benchmark overlays and TimeMachine."""
+        now = datetime.now(SHANGHAI_TZ)
+        end_dt = self.calendar.completed_session_day(now)
+        start_dt = end_dt - timedelta(days=365 * years)
+        bar_bounds = await self.warehouse.query_daily_bar_bounds()
+        inserted = 0
+        for idx_code in _CORE_INDEX_CODES:
+            idx_bounds = bar_bounds.get(idx_code)
+            if idx_bounds is not None and idx_bounds[1] >= end_dt:
+                continue
+            try:
+                idx_env = await asyncio.wait_for(
+                    self.router.fetch(
+                        Capability.DAILY_BAR,
+                        "fetch_daily_bars",
+                        idx_code,
+                        start_dt,
+                        end_dt,
+                        per_attempt_timeout=10.0,
+                        accept=bool,
+                    ),
+                    timeout=15.0,
+                )
+                idx_rows = [
+                    bar for bar in (idx_env.data or [])
+                    if bar.ts_code == idx_code and start_dt <= bar.trade_date <= end_dt
+                ]
+                if idx_rows:
+                    inserted += await self.warehouse.upsert_daily_bars(idx_rows)
+            except (ProviderUnavailableError, TimeoutError, Exception) as exc:
+                logger.debug("Core index backfill skipped for %s: %s", idx_code, exc)
+        return inserted
 
     async def backfill_daily_bars(
         self,
@@ -259,6 +315,8 @@ class SyncService:
 
             # Reconcile already-complete stocks in DuckDB (including recent IPOs whose valuation min_date proves listing date)
             bar_bounds = await self.warehouse.query_daily_bar_bounds()
+            if isinstance(self.router, DataRouter):
+                total_bars += await self.backfill_core_indices(years=years)
 
             def _effective_start(stock: Stock) -> date:
                 inferred = stock.list_date or val_min_dates.get(stock.ts_code)

@@ -9,6 +9,13 @@ interface Props {
   fields?: ScreenerFieldMeta[];
 }
 
+const BOARD_LABELS: Record<string, string> = {
+  MAIN: "主板",
+  CHINEXT: "创业板",
+  STAR: "科创板",
+  BSE: "北交所",
+};
+
 export const ScreenerResultsTable: React.FC<Props> = ({ result, fields = [] }) => {
   const openStockDrawer = useUiStore((s) => s.openStockDrawer);
   const openCopilotWithPrompt = useUiStore((s) => s.openCopilotWithPrompt);
@@ -174,8 +181,8 @@ export const ScreenerResultsTable: React.FC<Props> = ({ result, fields = [] }) =
                         <div className="text-[11px] t-muted mono">{c.ts_code}</div>
                       </button>
                     </td>
-                    <td className="py-2 px-2 t-muted">
-                      {c.industry || "--"} · <span className="mono text-[11px]">{c.board}</span>
+                    <td className="py-2 px-2 t-muted whitespace-nowrap">
+                      {c.industry || "--"} · <span className="text-[11px]">{BOARD_LABELS[c.board] ?? c.board}</span>
                     </td>
                     <td className="py-2 px-2 text-right mono t-strong">{c.close.toFixed(2)}</td>
                     <td className={`py-2 px-2 text-right mono font-medium ${up ? "t-up" : down ? "t-down" : "t-muted"}`}>

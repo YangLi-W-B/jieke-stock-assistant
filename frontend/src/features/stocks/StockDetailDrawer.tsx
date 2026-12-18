@@ -62,6 +62,13 @@ const RESEARCH_TABS: Array<{ id: StockResearchTab; label: string }> = [
   { id: "ai", label: "AI 研报" },
 ];
 
+function isEtfSymbol(code: string | null, stockName?: string | null, board?: string | null): boolean {
+  if (!code) return false;
+  if (/^(?:(?:51|56|58)\d{4}|(?:159|501|502)\d{3})\.(SH|SZ)$/i.test(code)) return true;
+  if (stockName && /ETF/i.test(stockName) && !board) return true;
+  return false;
+}
+
 interface StockDetailDrawerProps {
   onNavigate?: (path: string) => void;
 }
@@ -148,10 +155,12 @@ export const StockDetailDrawer: React.FC<StockDetailDrawerProps> = ({ onNavigate
     enabled: Boolean(open && tsCode && period === "intraday"),
   });
 
+  const isEtfCode = isEtfSymbol(tsCode);
+
   const financialsQuery = useQuery({
     queryKey: ["stock", "financials", tsCode],
     queryFn: () => apiRequest<FinancialsResponse>(`/api/stocks/${encodeURIComponent(tsCode!)}/financials`),
-    enabled: Boolean(open && tsCode),
+    enabled: Boolean(open && tsCode && !isEtfCode),
   });
 
   const newsQuery = useQuery({
@@ -269,7 +278,42 @@ export const StockDetailDrawer: React.FC<StockDetailDrawerProps> = ({ onNavigate
   };
 
   const stock = detailQuery.data?.stock ?? null;
-  const quote = liveQuote ?? detailQuery.data?.quote ?? null;
+  const isEtf = isEtfSymbol(tsCode, stock?.name, stock?.board);
+  const visibleTabs = useMemo(
+    () => (isEtf ? RESEARCH_TABS.filter((t) => t.id !== "financial" && t.id !== "lhb") : RESEARCH_TABS),
+    [isEtf]
+  );
+
+  useEffect(() => {
+    if (open && isEtf && (subTab === "financial" || subTab === "lhb")) {
+      setSubTab("chips");
+    }
+  }, [open, isEtf, subTab, setSubTab]);
+
+  const latestDailyBar = dailyBarsQuery.data?.bars?.length
+    ? dailyBarsQuery.data.bars[dailyBarsQuery.data.bars.length - 1]
+    : null;
+  const quote: RealtimeQuote | null =
+    liveQuote ??
+    detailQuery.data?.quote ??
+    (latestDailyBar && tsCode
+      ? {
+          ts_code: tsCode,
+          name: stock?.name || tsCode,
+          price: latestDailyBar.close,
+          pre_close: latestDailyBar.pre_close,
+          open: latestDailyBar.open,
+          high: latestDailyBar.high,
+          low: latestDailyBar.low,
+          change_pct: latestDailyBar.change_pct,
+          volume: latestDailyBar.volume,
+          amount: latestDailyBar.amount ?? 0,
+          turnover_rate: latestDailyBar.turnover_rate ?? null,
+          is_limit_up: false,
+          is_limit_down: false,
+          trade_time: latestDailyBar.trade_date,
+        }
+      : null);
 
   useEffect(() => {
     const resolved = stock?.name || quote?.name || null;
@@ -339,12 +383,19 @@ export const StockDetailDrawer: React.FC<StockDetailDrawerProps> = ({ onNavigate
               <span className={`mono font-semibold ${isUp ? "t-up" : "t-down"}`}>
                 {formatPct(quote?.change_pct)}
               </span>
-              <span className="t-muted mono">
-                总市值 {formatYuan(stock?.total_mv)}
-              </span>
-              <span className="t-muted mono">
-                PE {stock?.pe_ttm ? stock.pe_ttm.toFixed(1) : "--"} · PB {stock?.pb ? stock.pb.toFixed(2) : "--"}
-              </span>
+              {(!isEtf || stock?.total_mv != null) && (
+                <span className="t-muted mono">
+                  总市值 {formatYuan(stock?.total_mv)}
+                </span>
+              )}
+              {(!isEtf || stock?.pe_ttm != null || stock?.pb != null) && (
+                <span className="t-muted mono">
+                  PE {stock?.pe_ttm ? stock.pe_ttm.toFixed(1) : "--"} · PB {stock?.pb ? stock.pb.toFixed(2) : "--"}
+                </span>
+              )}
+              {isEtf && (
+                <span className="t-badge-accent px-1.5 py-0.5 rounded text-[10px]">场内 ETF</span>
+              )}
             </div>
           </div>
 
@@ -403,10 +454,10 @@ export const StockDetailDrawer: React.FC<StockDetailDrawerProps> = ({ onNavigate
             }}
           />
 
-          {/* 5 Deep Research Tabs */}
+          {/* Deep Research Tabs */}
           <div className="t-card p-3.5 space-y-3.5">
             <div className="flex flex-wrap items-center gap-1.5 t-hl-b pb-2.5">
-              {RESEARCH_TABS.map((t) => (
+              {visibleTabs.map((t) => (
                 <button
                   key={t.id}
                   onClick={() => setSubTab(t.id)}
@@ -419,7 +470,7 @@ export const StockDetailDrawer: React.FC<StockDetailDrawerProps> = ({ onNavigate
               ))}
             </div>
 
-            {subTab === "financial" && (
+            {subTab === "financial" && !isEtf && (
               <StockFinancialTab
                 report={financialsQuery.data?.report ?? null}
                 loading={financialsQuery.isLoading}
@@ -436,10 +487,14 @@ export const StockDetailDrawer: React.FC<StockDetailDrawerProps> = ({ onNavigate
             )}
 
             {subTab === "chips" && (
-              <StockChipsTab quote={quote} bars={dailyBarsQuery.data?.bars ?? []} />
+              <StockChipsTab
+                quote={quote}
+                bars={dailyBarsQuery.data?.bars ?? []}
+                loading={dailyBarsQuery.isLoading}
+              />
             )}
 
-            {subTab === "lhb" && <StockLhbTab tsCode={tsCode} />}
+            {subTab === "lhb" && !isEtf && <StockLhbTab tsCode={tsCode} />}
 
             {subTab === "ai" && (
               <div className="space-y-3">

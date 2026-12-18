@@ -12,7 +12,7 @@ interface Props {
 }
 
 const ROUTE_TITLES: Record<string, string> = {
-  "/": "大盘概览",
+  "/": "盘面驾驶舱",
   "/stocks": "股票列表",
   "/lhb": "龙虎榜",
   "/screener": "策略选股",

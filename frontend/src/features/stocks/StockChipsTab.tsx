@@ -7,9 +7,10 @@ import { EChartBox } from "../../shared/ui/EChartBox";
 interface Props {
   quote: RealtimeQuote | null;
   bars: DailyBar[];
+  loading?: boolean;
 }
 
-export const StockChipsTab: React.FC<Props> = ({ quote, bars }) => {
+export const StockChipsTab: React.FC<Props> = ({ quote, bars, loading }) => {
   const recent = useMemo(() => bars.slice(-20), [bars]);
 
   const metrics = useMemo(() => {
@@ -124,6 +125,10 @@ export const StockChipsTab: React.FC<Props> = ({ quote, bars }) => {
             </span>
           </div>
           <EChartBox option={amountOption} height={190} />
+        </div>
+      ) : loading ? (
+        <div className="t-subtle p-6 text-center text-xs t-muted animate-pulse">
+          正在载入近 20 日量价与筹码区间...
         </div>
       ) : (
         <div className="t-subtle p-6 text-center text-xs t-muted">

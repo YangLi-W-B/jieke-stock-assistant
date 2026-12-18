@@ -10,7 +10,15 @@ interface Props {
   isSending: boolean;
   emptyTitle?: string;
   emptyHint?: string;
+  onSelectPrompt?: (prompt: string) => void;
 }
+
+const STARTER_PROMPTS = [
+  { title: "盘面情绪复盘", prompt: "复盘今日 A 股大盘情绪、涨跌停结构与核心资金主线" },
+  { title: "轮动与资金方向", prompt: "梳理近 5 日强势轮动板块与主力资金净流入前排方向" },
+  { title: "龙头连板接力", prompt: "@龙头接力 分析当前连板梯队高度、核心活口与接力胜率" },
+  { title: "个股全维诊断", prompt: "从趋势结构、财务增速与龙虎榜席位全维诊断 300308.SZ" },
+];
 
 const ToolCapsule: React.FC<{ trace: ToolTraceItem[] }> = ({ trace }) => {
   const [open, setOpen] = useState(false);
@@ -50,18 +58,36 @@ export const ChatMessageStream: React.FC<Props> = ({
   isSending,
   emptyTitle = "Alpha·A 投研总管就绪",
   emptyHint = "可直接询问大盘情绪、板块轮动、龙虎榜席位或输入股票代码，也可以输入 @大盘情绪 / @龙虎榜游资 召唤专职分析师。",
+  onSelectPrompt,
 }) => {
   if (messages.length === 0 && !isSending) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-2">
-        <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center"
-          style={{ background: "var(--t-accent-soft)", border: "1px solid var(--t-accent-border)" }}
-        >
-          <Sparkles className="w-5 h-5" style={{ color: "var(--t-accent)" }} />
+      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4 overflow-y-auto">
+        <div className="flex flex-col items-center space-y-2">
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center"
+            style={{ background: "var(--t-accent-soft)", border: "1px solid var(--t-accent-border)" }}
+          >
+            <Sparkles className="w-5 h-5" style={{ color: "var(--t-accent)" }} />
+          </div>
+          <div className="text-sm font-semibold t-strong">{emptyTitle}</div>
+          <p className="text-xs t-muted max-w-md leading-relaxed">{emptyHint}</p>
         </div>
-        <div className="text-sm font-semibold t-strong">{emptyTitle}</div>
-        <p className="text-xs t-muted max-w-md leading-relaxed">{emptyHint}</p>
+        {onSelectPrompt && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-xl w-full pt-1">
+            {STARTER_PROMPTS.map((item) => (
+              <button
+                key={item.title}
+                type="button"
+                onClick={() => onSelectPrompt(item.prompt)}
+                className="t-subtle p-2.5 text-left hover:border-white/25 transition space-y-0.5"
+              >
+                <div className="text-[11px] font-semibold t-strong">{item.title}</div>
+                <div className="text-[11px] t-muted line-clamp-2 leading-snug">{item.prompt}</div>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     );
   }

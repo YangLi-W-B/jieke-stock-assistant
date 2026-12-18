@@ -26,6 +26,15 @@ const CALENDAR_MODE_LABEL: Record<ScheduledJobRecord["calendar_mode"], string> =
   WEEKLY_REVIEW: "每周复盘",
 };
 
+const MARKET_SESSION_LABEL: Record<string, string> = {
+  PRE: "盘前",
+  AUCTION: "竞价",
+  INTRADAY: "盘中",
+  NOON_BREAK: "午休",
+  POST: "盘后",
+  CLOSED: "休市",
+};
+
 export const SchedulerPage: React.FC = () => {
   const queryClient = useQueryClient();
   const showToast = useUiStore((s) => s.showToast);
@@ -149,7 +158,7 @@ export const SchedulerPage: React.FC = () => {
                 {cal.today} · {cal.is_trading_day ? "交易日" : "休市日（自动跳过交易日任务）"}
               </span>
               <span className="t-muted mono">
-                盘期 {cal.market_session} · 下个交易日 {cal.next_trading_day}
+                盘期 {MARKET_SESSION_LABEL[cal.market_session] ?? cal.market_session} · 下个交易日 {cal.next_trading_day}
               </span>
             </>
           )}

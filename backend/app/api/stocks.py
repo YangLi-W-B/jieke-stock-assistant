@@ -150,7 +150,13 @@ async def stock_bars(
         start_dt = end_dt - timedelta(days=365)
         try:
             env = await c.router.fetch(
-                Capability.DAILY_BAR, "fetch_daily_bars", canon, start_dt, end_dt, accept=bool,
+                Capability.DAILY_BAR,
+                "fetch_daily_bars",
+                canon,
+                start_dt,
+                end_dt,
+                per_attempt_timeout=6.0,
+                accept=bool,
             )
             if env.data:
                 await c.warehouse.upsert_daily_bars(env.data)
@@ -190,6 +196,8 @@ async def stock_financials(ts_code: str, c: AppContainer = Depends(get_container
                 is_degraded = env.is_degraded
         except ProviderUnavailableError:
             is_degraded = True
+    if report is not None and report.net_margin is None and report.revenue and report.revenue > 0:
+        report = report.model_copy(update={"net_margin": round((report.net_profit / report.revenue) * 100.0, 2)})
     return {
         "ts_code": canon,
         "provider_id": provider_id,

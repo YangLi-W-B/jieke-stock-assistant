@@ -36,6 +36,22 @@ async def lhb_daily(
     return env.model_dump(mode="json")
 
 
+@router.get("/stock/{ts_code}/seats")
+async def lhb_record_seats(
+    ts_code: str,
+    trade_date: str = Query(...),
+    c: AppContainer = Depends(get_container),
+) -> dict[str, Any]:
+    try:
+        td = date.fromisoformat(trade_date)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid trade_date: {trade_date}") from exc
+    rec = await c.lhb.refresh_record_seats(ts_code, td)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"No LHB record for {ts_code} on {trade_date}")
+    return rec.model_dump(mode="json")
+
+
 @router.get("/stock/{ts_code}")
 async def lhb_stock_history(
     ts_code: str,

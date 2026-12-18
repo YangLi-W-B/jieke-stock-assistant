@@ -68,7 +68,7 @@ export const PythonStrategyEditor: React.FC<Props> = ({
         <div className="flex items-center gap-1.5 t-muted">
           <Code2 className="w-3.5 h-3.5" style={{ color: "var(--t-accent)" }} />
           <span>
-            统一契约：<code className="mono t-strong">def select(ctx) -&gt; list[dict]</code>（隔离进程执行，仅读截至评估日历史切片）
+            统一契约：<code className="mono t-strong">def select(ctx) -&gt; list[dict]</code>（独立沙箱运行，仅读取截至评估日的历史数据）
           </span>
         </div>
         <div className="flex items-center gap-1.5">
@@ -138,7 +138,7 @@ export const PythonStrategyEditor: React.FC<Props> = ({
             {validation.errors.length > 0 ? (
               <div>脚本校验失败：{validation.errors.join("；")}</div>
             ) : validation.live_only ? (
-              <div>仅实盘模式（live_only）：{validation.live_only_reasons.join("；")}</div>
+              <div>仅支持实盘选股：{validation.live_only_reasons.join("；")}</div>
             ) : (
               <div>
                 语法与防前视校验通过 · 支持历史仿真回测

@@ -2,7 +2,6 @@ import React, { useMemo, useState } from "react";
 import { formatPct } from "../../shared/api/client";
 import type { LimitUpItem, PoolDataStatus } from "../../shared/types/domain";
 import { useUiStore } from "../../shared/store/useUiStore";
-import { marketDataLabel } from "./marketDataStatus";
 
 interface Props {
   items: LimitUpItem[];
@@ -49,7 +48,6 @@ export const LimitUpLadder: React.FC<Props> = ({ items, compact = false, status 
         <div>
           <h2 className="text-[13px] font-semibold t-strong">连板梯队 & 涨跌停池</h2>
           <p className="text-[11px] t-muted">追踪市场空间高度、封板强度与炸板回落</p>
-          {status?.[tab] && <p className="text-[11px] t-muted">{marketDataLabel(status[tab])}</p>}
         </div>
         <div className="flex items-center gap-1 p-0.5 rounded-lg" style={{ background: "var(--t-elevated)" }}>
           {(
@@ -93,12 +91,13 @@ export const LimitUpLadder: React.FC<Props> = ({ items, compact = false, status 
                   <button
                     key={it.ts_code}
                     onClick={() => openStockDrawer(it.ts_code, "chips")}
-                    className="t-subtle px-2 py-1 text-left hover:border-white/20 transition flex items-center gap-1.5"
+                    className="t-subtle px-2 py-1 text-left hover:border-white/20 transition flex items-center gap-1.5 whitespace-nowrap"
+                    title={it.reason_tags.length > 0 ? `${it.name} · ${it.reason_tags.join(" / ")}` : it.name}
                   >
                     <span className="text-xs font-medium t-strong">{it.name}</span>
                     <span className="mono text-[11px] t-up">{formatPct(it.change_pct)}</span>
                     {it.reason_tags[0] && (
-                      <span className="text-[10px] t-muted">· {it.reason_tags[0]}</span>
+                      <span className="text-[10px] t-muted truncate max-w-[96px]">· {it.reason_tags[0]}</span>
                     )}
                   </button>
                 ))}

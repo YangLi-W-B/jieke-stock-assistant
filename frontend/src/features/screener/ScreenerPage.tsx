@@ -238,9 +238,9 @@ export const ScreenerPage: React.FC = () => {
   const canBacktest = Boolean(selectedId) && !isLiveOnly && (validation?.errors?.length ?? 0) === 0;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
       {/* Left column: strategy library */}
-      <aside className="lg:col-span-3 t-card p-3 space-y-2.5 self-start">
+      <aside className="md:col-span-3 t-card p-3 space-y-2.5 self-start">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-sm font-semibold t-strong">
             <Filter className="w-4 h-4" style={{ color: "var(--t-accent)" }} />
@@ -303,7 +303,7 @@ export const ScreenerPage: React.FC = () => {
       </aside>
 
       {/* Right column: NL bar + condition editor + results */}
-      <section className="lg:col-span-9 space-y-3 min-w-0">
+      <section className="md:col-span-9 space-y-3 min-w-0">
         <AiNlScreenerBar targetMode={strategyType} onTranslated={handleTranslated} />
 
         <div className="t-card p-3.5 space-y-3">

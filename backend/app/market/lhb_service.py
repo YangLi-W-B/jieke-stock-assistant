@@ -206,10 +206,28 @@ class LhbService:
         canon = normalize_ts_code(ts_code)
         since = datetime.now(SHANGHAI_TZ).date() - timedelta(days=days)
         records = await self.warehouse.query_stock_dragon_tiger(canon, since_date=since, limit=30)
+        if not records:
+            # Cold local cache: try loading the latest daily LHB once so stock drawer isn't empty
+            try:
+                await self.get_daily(prefer_archive=True)
+                records = await self.warehouse.query_stock_dragon_tiger(canon, since_date=since, limit=30)
+            except Exception:
+                pass
         if records and not records[0].seats:
             records[0] = await self._refresh_seats(records[0])
         enriched = await self._enrich_records(records)
         return [await self._attach_returns(r) for r in enriched]
+
+    async def refresh_record_seats(self, ts_code: str, trade_date: date) -> Optional[DragonTigerRecord]:
+        """On-demand seat loader when a user expands a row whose seats were not yet fetched."""
+        canon = normalize_ts_code(ts_code)
+        day_rows = await self.warehouse.query_dragon_tiger_by_date(trade_date)
+        target = next((r for r in day_rows if r.ts_code == canon), None)
+        if target is None:
+            return None
+        if target.seats:
+            return (await self._enrich_records([target]))[0]
+        return await self._refresh_seats(target)
 
     async def _refresh_seats(self, record: DragonTigerRecord) -> DragonTigerRecord:
         try:

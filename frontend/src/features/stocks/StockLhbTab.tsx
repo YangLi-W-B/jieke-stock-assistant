@@ -25,7 +25,7 @@ export const StockLhbTab: React.FC<Props> = ({ tsCode }) => {
   if (items.length === 0) {
     return (
       <div className="t-subtle p-6 text-center text-xs t-muted">
-        近 90 日该标的暂无龙虎榜上榜记录（进入「龙虎榜」页加载每日榜单后将自动沉淀个股历史）。
+        近 90 日该标的暂无龙虎榜上榜记录。
       </div>
     );
   }
@@ -82,8 +82,10 @@ export const StockLhbTab: React.FC<Props> = ({ tsCode }) => {
                         卖：{s.seat_name} {s.seat_tag ? `[${s.seat_tag}]` : ""}
                       </span>
                       <span className={`mono shrink-0 ${s.net_amount >= 0 ? "t-up" : "t-down"}`}>
-                        {s.net_amount >= 0 ? "净买 " : "净卖 "}
-                        {formatYuan(Math.abs(s.net_amount))}
+                        卖出 {formatYuan(s.sell_amount)}
+                        <span className="text-[10px] opacity-80 ml-1">
+                          ({s.net_amount >= 0 ? "净买" : "净卖"} {formatYuan(Math.abs(s.net_amount))})
+                        </span>
                       </span>
                     </div>
                   ))}

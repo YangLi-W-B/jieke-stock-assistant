@@ -286,9 +286,9 @@ export const WorkflowPage: React.FC = () => {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
       {/* Left column: built-in templates & saved workflows */}
-      <aside className="lg:col-span-2 t-card p-3 space-y-2.5 self-start">
+      <aside className="md:col-span-3 lg:col-span-2 t-card p-3 space-y-2.5 self-start">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-sm font-semibold t-strong">
             <Workflow className="w-4 h-4" style={{ color: "var(--t-accent)" }} />
@@ -345,7 +345,7 @@ export const WorkflowPage: React.FC = () => {
       </aside>
 
       {/* Center + Right: toolbar, React Flow DAG canvas & node inspector */}
-      <section className="lg:col-span-10 space-y-3 min-w-0">
+      <section className="md:col-span-9 lg:col-span-10 space-y-3 min-w-0">
         <div className="t-card p-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
             <input

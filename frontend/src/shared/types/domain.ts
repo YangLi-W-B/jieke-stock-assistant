@@ -295,9 +295,16 @@ export interface MarketFundFlowData {
   etfs: Array<{
     ts_code: string;
     name: string;
+    category?: string;
     price: number | null;
+    pre_close?: number | null;
+    open?: number | null;
+    high?: number | null;
+    low?: number | null;
     change_pct: number | null;
     amount: number | null;
+    volume?: number | null;
+    turnover_rate?: number | null;
     volume_ratio?: number | null;
     market_status?: MarketDataStatus;
   }>;
